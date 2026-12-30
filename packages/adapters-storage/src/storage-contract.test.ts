@@ -1,0 +1,456 @@
+import { IDBKeyRange, indexedDB } from 'fake-indexeddb';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { EntityRecord, OutboxEntry, StoragePort } from '@guara/core/ports';
+import {
+  DexieIndexedDbAdapter,
+  InMemoryStorageAdapter,
+  STORAGE_SCHEMA_VERSION,
+  getPreMigrationSnapshotName,
+  readPreMigrationSnapshot,
+} from './index';
+
+interface SessionLogRecord extends EntityRecord {
+  readonly startedAt: string;
+  readonly idempotencyKey: string;
+  readonly totalQuestions: number;
+  readonly correctQuestions: number;
+  readonly subjectQuery: string;
+  readonly board?: string;
+}
+
+interface XpEventRecord extends EntityRecord {
+  readonly idempotencyKey: string;
+  readonly points: number;
+  readonly reason: string;
+}
+
+interface AppSettingRecord extends EntityRecord {
+  readonly key: string;
+  readonly value: string;
+}
+
+interface ActivityRecord extends EntityRecord {
+  readonly title: string;
+  readonly status: 'active' | 'done' | 'error';
+}
+
+const BASE_TIME = '2026-12-30T20:00:00.000Z';
+const LATER_TIME = '2026-12-30T20:05:00.000Z';
+
+function makeSubject(id: string, accountId: string, updatedAt = BASE_TIME): EntityRecord {
+  return {
+    id,
+    accountId,
+    createdAt: BASE_TIME,
+    updatedAt,
+    deletedAt: null,
+    revision: 1,
+  };
+}
+
+function makeOutbox(overrides: Partial<OutboxEntry> = {}): OutboxEntry {
+  return {
+    id: overrides.id ?? 'out-1',
+    accountId: overrides.accountId ?? 'local',
+    entityType: overrides.entityType ?? 'session_logs',
+    entityId: overrides.entityId ?? 'sess-1',
+    operation: overrides.operation ?? 'upsert',
+    payloadJson: overrides.payloadJson ?? '{}',
+    idempotencyKey: overrides.idempotencyKey ?? 'idem-out-1',
+    status: overrides.status ?? 'pending',
+    attempts: overrides.attempts ?? 0,
+    createdAt: overrides.createdAt ?? BASE_TIME,
+    updatedAt: overrides.updatedAt ?? BASE_TIME,
+  };
+}
+
+function runStorageContractSuite(
+  adapterName: string,
+  createAdapter: () => { readonly adapter: StoragePort; readonly cleanup: () => Promise<void> },
+) {
+  describe(`StoragePort contract (${adapterName})`, () => {
+    const cleanups: Array<() => Promise<void>> = [];
+
+    afterEach(async () => {
+      while (cleanups.length > 0) {
+        const fn = cleanups.pop();
+        if (fn) {
+          await fn();
+        }
+      }
+    });
+
+    function setup() {
+      const created = createAdapter();
+      cleanups.push(created.cleanup);
+      return created.adapter;
+    }
+
+    it('registra migration v1 com checksum e data de aplicação', async () => {
+      const storage = setup();
+      const migrations = await storage.getAppliedMigrations();
+      expect(migrations.length).toBeGreaterThanOrEqual(1);
+      const v1 = migrations.find((m) => m.version === STORAGE_SCHEMA_VERSION);
+      expect(v1).toBeDefined();
+      expect(v1?.checksum.length).toBeGreaterThan(0);
+      expect(v1?.appliedAt.length).toBeGreaterThan(0);
+    });
+
+    it('executa CRUD e paginação com isolamento estrito por accountId', async () => {
+      const storage = setup();
+      await storage.put('subjects', makeSubject('s-1', 'local', '2026-12-30T19:00:00.000Z'));
+      await storage.putMany('subjects', [
+        makeSubject('s-2', 'local', '2026-12-30T19:01:00.000Z'),
+        makeSubject('s-3', 'local', '2026-12-30T19:02:00.000Z'),
+        makeSubject('s-4', 'other-account', '2026-12-30T19:03:00.000Z'),
+      ]);
+
+      expect(await storage.getById('subjects', 'local', 's-4')).toBeNull();
+      expect(await storage.getById('subjects', 'other-account', 's-1')).toBeNull();
+
+      const localAll = await storage.list('subjects', { accountId: 'local' });
+      expect(localAll.map((item) => item.id)).toEqual(['s-1', 's-2', 's-3']);
+
+      const localPage = await storage.list('subjects', {
+        accountId: 'local',
+        offset: 1,
+        limit: 1,
+      });
+      expect(localPage.map((item) => item.id)).toEqual(['s-2']);
+
+      const otherAll = await storage.list('subjects', { accountId: 'other-account' });
+      expect(otherAll.map((item) => item.id)).toEqual(['s-4']);
+    });
+
+    it('aplica soft-delete tombstone e incrementa revision sem apagar fisicamente', async () => {
+      const storage = setup();
+      await storage.put('subjects', makeSubject('s-del', 'local', BASE_TIME));
+      await storage.softDelete('subjects', 'other-account', 's-del', LATER_TIME);
+      expect(await storage.getById('subjects', 'local', 's-del')).not.toBeNull();
+
+      await storage.softDelete('subjects', 'local', 's-del', LATER_TIME);
+      expect(await storage.getById('subjects', 'local', 's-del')).toBeNull();
+      expect(await storage.list('subjects', { accountId: 'local' })).toHaveLength(0);
+
+      const withDeleted = await storage.list('subjects', {
+        accountId: 'local',
+        includeDeleted: true,
+      });
+      expect(withDeleted).toHaveLength(1);
+      expect(withDeleted[0]?.deletedAt).toBe(LATER_TIME);
+      expect(withDeleted[0]?.updatedAt).toBe(LATER_TIME);
+      expect(withDeleted[0]?.revision).toBe(2);
+    });
+
+    it('garante append-only e idempotência em session_logs e xp_events', async () => {
+      const storage = setup();
+      const firstLog: SessionLogRecord = {
+        id: 'sess-1',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+        revision: 1,
+        startedAt: BASE_TIME,
+        idempotencyKey: 'log-idem-1',
+        totalQuestions: 30,
+        correctQuestions: 22,
+        subjectQuery: 'adm',
+        board: 'cebraspe',
+      };
+      const duplicateLog: SessionLogRecord = {
+        ...firstLog,
+        id: 'sess-2',
+        totalQuestions: 99,
+        correctQuestions: 99,
+      };
+
+      const saved1 = await storage.put('session_logs', firstLog);
+      const saved2 = await storage.put('session_logs', duplicateLog);
+      expect(saved2.id).toBe(saved1.id);
+      expect(saved2.totalQuestions).toBe(30);
+
+      const logs = await storage.list<SessionLogRecord>('session_logs', { accountId: 'local' });
+      expect(logs).toHaveLength(1);
+
+      const firstXp: XpEventRecord = {
+        id: 'xp-1',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+        revision: 1,
+        idempotencyKey: 'xp-idem-1',
+        points: 220,
+        reason: 'quick-log',
+      };
+      const duplicateXp: XpEventRecord = {
+        ...firstXp,
+        id: 'xp-2',
+        points: 999,
+      };
+
+      await storage.put('xp_events', firstXp);
+      const xpAfterDup = await storage.put('xp_events', duplicateXp);
+      expect(xpAfterDup.id).toBe('xp-1');
+      expect(xpAfterDup.points).toBe(220);
+      expect(await storage.list('xp_events', { accountId: 'local' })).toHaveLength(1);
+    });
+
+    it('isola idempotencyKey por accountId em session_logs e xp_events sem vazamento cruzado', async () => {
+      const storage = setup();
+      const sharedLogKey = 'shared-log-idem';
+      const localLog: SessionLogRecord = {
+        id: 'sess-local',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+        revision: 1,
+        startedAt: BASE_TIME,
+        idempotencyKey: sharedLogKey,
+        totalQuestions: 30,
+        correctQuestions: 22,
+        subjectQuery: 'adm',
+      };
+      const acc2Log: SessionLogRecord = {
+        ...localLog,
+        id: 'sess-acc-2',
+        accountId: 'acc-2',
+        totalQuestions: 15,
+        correctQuestions: 12,
+        subjectQuery: 'const',
+      };
+      const acc2DuplicateLog: SessionLogRecord = {
+        ...acc2Log,
+        id: 'sess-acc-2-dup',
+        totalQuestions: 99,
+      };
+
+      const savedLocalLog = await storage.put('session_logs', localLog);
+      const savedAcc2Log = await storage.put('session_logs', acc2Log);
+      const savedAcc2DupLog = await storage.put('session_logs', acc2DuplicateLog);
+
+      expect(savedLocalLog.id).toBe('sess-local');
+      expect(savedAcc2Log.id).toBe('sess-acc-2');
+      expect(savedAcc2Log.accountId).toBe('acc-2');
+      expect(savedAcc2Log.totalQuestions).toBe(15);
+      expect(savedAcc2DupLog.id).toBe('sess-acc-2');
+      expect(savedAcc2DupLog.totalQuestions).toBe(15);
+
+      const localLogs = await storage.list<SessionLogRecord>('session_logs', { accountId: 'local' });
+      const acc2Logs = await storage.list<SessionLogRecord>('session_logs', { accountId: 'acc-2' });
+      expect(localLogs.map((item) => item.id)).toEqual(['sess-local']);
+      expect(acc2Logs.map((item) => item.id)).toEqual(['sess-acc-2']);
+
+      const sharedXpKey = 'shared-xp-idem';
+      const localXp: XpEventRecord = {
+        id: 'xp-local',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+        revision: 1,
+        idempotencyKey: sharedXpKey,
+        points: 220,
+        reason: 'quick-log',
+      };
+      const acc2Xp: XpEventRecord = {
+        ...localXp,
+        id: 'xp-acc-2',
+        accountId: 'acc-2',
+        points: 120,
+      };
+      const acc2DuplicateXp: XpEventRecord = {
+        ...acc2Xp,
+        id: 'xp-acc-2-dup',
+        points: 999,
+      };
+
+      const savedLocalXp = await storage.put('xp_events', localXp);
+      const savedAcc2Xp = await storage.put('xp_events', acc2Xp);
+      const savedAcc2DupXp = await storage.put('xp_events', acc2DuplicateXp);
+
+      expect(savedLocalXp.id).toBe('xp-local');
+      expect(savedAcc2Xp.id).toBe('xp-acc-2');
+      expect(savedAcc2Xp.accountId).toBe('acc-2');
+      expect(savedAcc2Xp.points).toBe(120);
+      expect(savedAcc2DupXp.id).toBe('xp-acc-2');
+      expect(savedAcc2DupXp.points).toBe(120);
+
+      const localXps = await storage.list<XpEventRecord>('xp_events', { accountId: 'local' });
+      const acc2Xps = await storage.list<XpEventRecord>('xp_events', { accountId: 'acc-2' });
+      expect(localXps.map((item) => item.id)).toEqual(['xp-local']);
+      expect(acc2Xps.map((item) => item.id)).toEqual(['xp-acc-2']);
+    });
+
+    it('mantém unicidade [accountId+key] em app_settings e armazena activities', async () => {
+      const storage = setup();
+      const setting1: AppSettingRecord = {
+        id: 'set-1',
+        accountId: 'local',
+        key: 'local_mode_accepted',
+        value: 'true',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        revision: 1,
+      };
+      const settingOtherAccount: AppSettingRecord = {
+        id: 'set-2',
+        accountId: 'acc-2',
+        key: 'local_mode_accepted',
+        value: 'false',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        revision: 1,
+      };
+      await storage.put('app_settings', setting1);
+      await storage.put('app_settings', settingOtherAccount);
+      const updatedSetting: AppSettingRecord = {
+        ...setting1,
+        id: 'set-1-replacement',
+        value: 'updated',
+        updatedAt: LATER_TIME,
+        revision: 2,
+      };
+      await storage.put('app_settings', updatedSetting);
+
+      const localSettings = await storage.list<AppSettingRecord>('app_settings', {
+        accountId: 'local',
+      });
+      expect(localSettings).toHaveLength(1);
+      expect(localSettings[0]?.value).toBe('updated');
+
+      const activity: ActivityRecord = {
+        id: 'act-1',
+        accountId: 'local',
+        title: 'Leitura de edital',
+        status: 'active',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        revision: 1,
+      };
+      await storage.put('activities', activity);
+      const activities = await storage.list<ActivityRecord>('activities', { accountId: 'local' });
+      expect(activities).toHaveLength(1);
+      expect(activities[0]?.status).toBe('active');
+    });
+
+    it('enfileira sync_outbox de forma idempotente e atualiza status', async () => {
+      const storage = setup();
+      await storage.enqueueOutbox(makeOutbox({ id: 'out-1', idempotencyKey: 'k-1' }));
+      await storage.enqueueOutbox(makeOutbox({ id: 'out-dup', idempotencyKey: 'k-1' }));
+      await storage.enqueueOutbox(
+        makeOutbox({ id: 'out-2', idempotencyKey: 'k-2', createdAt: LATER_TIME }),
+      );
+      await storage.enqueueOutbox(
+        makeOutbox({ id: 'out-other', accountId: 'acc-2', idempotencyKey: 'k-3' }),
+      );
+
+      const pending = await storage.listPendingOutbox('local');
+      expect(pending.map((item) => item.id)).toEqual(['out-1', 'out-2']);
+
+      const limited = await storage.listPendingOutbox('local', 1);
+      expect(limited.map((item) => item.id)).toEqual(['out-1']);
+
+      await storage.markOutboxStatus('out-1', 'synced', LATER_TIME);
+      const pendingAfter = await storage.listPendingOutbox('local');
+      expect(pendingAfter.map((item) => item.id)).toEqual(['out-2']);
+    });
+
+    it('rejeita coleção desconhecida com erro explícito', async () => {
+      const storage = setup();
+      await expect(storage.list('colecao_inexistente', { accountId: 'local' })).rejects.toThrow(
+        /desconhecida|não suportada/i,
+      );
+    });
+
+    it('limpa somente dados da conta alvo em clearAccountData preservando migrations', async () => {
+      const storage = setup();
+      await storage.put('subjects', makeSubject('s-local', 'local'));
+      await storage.put('subjects', makeSubject('s-other', 'acc-2'));
+      await storage.enqueueOutbox(makeOutbox({ id: 'out-l', accountId: 'local', idempotencyKey: 'kl' }));
+      await storage.enqueueOutbox(makeOutbox({ id: 'out-o', accountId: 'acc-2', idempotencyKey: 'ko' }));
+
+      await storage.clearAccountData('local');
+
+      expect(await storage.list('subjects', { accountId: 'local' })).toHaveLength(0);
+      expect(await storage.listPendingOutbox('local')).toHaveLength(0);
+      expect(await storage.list('subjects', { accountId: 'acc-2' })).toHaveLength(1);
+      expect(await storage.listPendingOutbox('acc-2')).toHaveLength(1);
+      expect(await storage.getAppliedMigrations()).toHaveLength(1);
+    });
+  });
+}
+
+runStorageContractSuite('InMemoryStorageAdapter', () => {
+  const adapter = new InMemoryStorageAdapter();
+  return {
+    adapter,
+    cleanup: async () => {
+      await adapter.close();
+    },
+  };
+});
+
+let dexieCounter = 0;
+
+runStorageContractSuite('DexieIndexedDbAdapter (fake-indexeddb)', () => {
+  dexieCounter += 1;
+  const dbName = `guara_test_${dexieCounter}_${Date.now()}`;
+  const adapter = new DexieIndexedDbAdapter({
+    dbName,
+    indexedDB,
+    IDBKeyRange,
+  });
+  return {
+    adapter,
+    cleanup: async () => {
+      await adapter.close();
+      await adapter.deleteDatabase();
+    },
+  };
+});
+
+describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
+  it('persiste registros ao fechar e reabrir o mesmo banco', async () => {
+    const dbName = `guara_persist_${Date.now()}`;
+    const first = new DexieIndexedDbAdapter({ dbName, indexedDB, IDBKeyRange });
+    await first.put('subjects', makeSubject('persist-1', 'local'));
+    await first.close();
+
+    const reopened = new DexieIndexedDbAdapter({ dbName, indexedDB, IDBKeyRange });
+    const record = await reopened.getById('subjects', 'local', 'persist-1');
+    expect(record?.id).toBe('persist-1');
+    await reopened.close();
+    await reopened.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v<N> antes de executar upgrade de versão', async () => {
+    const dbName = `guara_snap_${Date.now()}`;
+    const v1 = new DexieIndexedDbAdapter({ dbName, indexedDB, IDBKeyRange });
+    await v1.put('subjects', makeSubject('snap-subj-1', 'local'));
+    await v1.close();
+
+    const v2 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 2,
+    });
+    const migrations = await v2.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 2)).toBe(true);
+
+    const snapshotName = getPreMigrationSnapshotName(2);
+    expect(snapshotName).toBe('guara_pre_migration_v2');
+    const snapshot = await readPreMigrationSnapshot(2, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(1);
+    expect(snapshot?.toVersion).toBe(2);
+    expect(snapshot?.tables.subjects).toHaveLength(1);
+    expect((snapshot?.tables.subjects?.[0] as EntityRecord | undefined)?.id).toBe('snap-subj-1');
+
+    await v2.close();
+    await v2.deleteDatabase();
+  });
+});
