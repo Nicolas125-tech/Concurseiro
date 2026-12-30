@@ -46,7 +46,108 @@
   padding-block: var(--space-8);
 }
 
+.guara-page-narrow {
+  width: 100%;
+  max-width: var(--content-narrow);
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+  padding-block: var(--space-8);
+}
+
 .guara-hero-surface {
   border-radius: var(--radius-xl);
   padding: var(--space-6);
+}
+
+.guara-sidebar {
+  width: var(--sidebar-w);
+  flex-shrink: 0;
+  transition-property: width;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-sidebar[data-collapsed='true'] {
+  width: var(--sidebar-collapsed-w);
+}
+
+.guara-mobile-header {
+  height: var(--mobile-header-h);
+}
+
+.guara-zen-bar {
+  height: var(--zen-topbar-h);
+}
+
+.guara-settings-nav {
+  width: 100%;
+}
+
+@media (min-width: 48em) {
+  .guara-settings-nav {
+    width: var(--config-nav-w);
+    flex-shrink: 0;
+  }
+}
+
+.guara-progress-track {
+  height: var(--progress-h-sm);
+  border-radius: var(--progress-radius);
+  background-color: var(--surface-2);
+  overflow: hidden;
+}
+
+.guara-progress-fill {
+  height: 100%;
+  border-radius: var(--progress-radius);
+  background-color: var(--accent);
+}
+
+.guara-popover {
+  box-shadow: var(--shadow-popover);
+  transform-origin: bottom left;
+}
+
+.guara-modal-shadow {
+  box-shadow: var(--shadow-modal);
+}
+
+/* Paleta de comando acionada por teclado: abertura e fechamento instantâneos. */
+.modal-instant,
+.modal-instant-backdrop {
+  animation: none !important;
+  transition: none !important;
+}
+
+.guara-disable-transitions *,
+.guara-disable-transitions *::before,
+.guara-disable-transitions *::after {
+  transition: none !important;
+}
+
+.guara-skip-link {
+  position: fixed;
+  top: var(--space-2);
+  left: var(--space-2);
+  padding-inline: var(--space-3);
+  padding-block: var(--space-2);
+  border-radius: var(--radius-sm);
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  font-weight: 600;
+  transform: translateY(-200%);
+  transition-property: transform;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-skip-link:focus-visible {
+  transform: translateY(0);
+}
+
+.guara-native-select {
+  background-color: var(--surface);
+  color: var(--text);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-sm);
 }
