@@ -1,0 +1,52 @@
+@import "tailwindcss";
+@import "@guara/design-system/tokens.css";
+@import "@guara/design-system/base.css";
+
+@source "../../../packages/design-system/src";
+
+@theme inline {
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-fg);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--text);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--accent-soft-fg);
+  --color-destructive: var(--danger);
+  --color-destructive-foreground: var(--danger-fg);
+  --color-destructive-soft: var(--danger-bg);
+  --color-destructive-border: var(--danger-border);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-fg);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-bg);
+  --color-warning-border: var(--warning-border);
+  --color-border: var(--border);
+  --color-input: var(--border-edge);
+  --color-ring: var(--focus);
+  --color-ink: var(--surface-ink);
+  --color-ink-foreground: var(--surface-ink-fg);
+  --color-ink-muted: var(--surface-ink-muted);
+}
+
+.guara-page {
+  width: 100%;
+  max-width: var(--content-max);
+  margin-inline: auto;
+  padding-inline: var(--space-4);
+  padding-block: var(--space-8);
+}
+
+.guara-hero-surface {
+  border-radius: var(--radius-xl);
+  padding: var(--space-6);
+}
