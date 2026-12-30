@@ -197,6 +197,93 @@ function runStorageContractSuite(
       expect(await storage.list('xp_events', { accountId: 'local' })).toHaveLength(1);
     });
 
+    it('isola idempotencyKey por accountId em session_logs e xp_events sem vazamento cruzado', async () => {
+      const storage = setup();
+      const sharedLogKey = 'shared-log-idem';
+      const localLog: SessionLogRecord = {
+        id: 'sess-local',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+        revision: 1,
+        startedAt: BASE_TIME,
+        idempotencyKey: sharedLogKey,
+        totalQuestions: 30,
+        correctQuestions: 22,
+        subjectQuery: 'adm',
+      };
+      const acc2Log: SessionLogRecord = {
+        ...localLog,
+        id: 'sess-acc-2',
+        accountId: 'acc-2',
+        totalQuestions: 15,
+        correctQuestions: 12,
+        subjectQuery: 'const',
+      };
+      const acc2DuplicateLog: SessionLogRecord = {
+        ...acc2Log,
+        id: 'sess-acc-2-dup',
+        totalQuestions: 99,
+      };
+
+      const savedLocalLog = await storage.put('session_logs', localLog);
+      const savedAcc2Log = await storage.put('session_logs', acc2Log);
+      const savedAcc2DupLog = await storage.put('session_logs', acc2DuplicateLog);
+
+      expect(savedLocalLog.id).toBe('sess-local');
+      expect(savedAcc2Log.id).toBe('sess-acc-2');
+      expect(savedAcc2Log.accountId).toBe('acc-2');
+      expect(savedAcc2Log.totalQuestions).toBe(15);
+      expect(savedAcc2DupLog.id).toBe('sess-acc-2');
+      expect(savedAcc2DupLog.totalQuestions).toBe(15);
+
+      const localLogs = await storage.list<SessionLogRecord>('session_logs', { accountId: 'local' });
+      const acc2Logs = await storage.list<SessionLogRecord>('session_logs', { accountId: 'acc-2' });
+      expect(localLogs.map((item) => item.id)).toEqual(['sess-local']);
+      expect(acc2Logs.map((item) => item.id)).toEqual(['sess-acc-2']);
+
+      const sharedXpKey = 'shared-xp-idem';
+      const localXp: XpEventRecord = {
+        id: 'xp-local',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+        revision: 1,
+        idempotencyKey: sharedXpKey,
+        points: 220,
+        reason: 'quick-log',
+      };
+      const acc2Xp: XpEventRecord = {
+        ...localXp,
+        id: 'xp-acc-2',
+        accountId: 'acc-2',
+        points: 120,
+      };
+      const acc2DuplicateXp: XpEventRecord = {
+        ...acc2Xp,
+        id: 'xp-acc-2-dup',
+        points: 999,
+      };
+
+      const savedLocalXp = await storage.put('xp_events', localXp);
+      const savedAcc2Xp = await storage.put('xp_events', acc2Xp);
+      const savedAcc2DupXp = await storage.put('xp_events', acc2DuplicateXp);
+
+      expect(savedLocalXp.id).toBe('xp-local');
+      expect(savedAcc2Xp.id).toBe('xp-acc-2');
+      expect(savedAcc2Xp.accountId).toBe('acc-2');
+      expect(savedAcc2Xp.points).toBe(120);
+      expect(savedAcc2DupXp.id).toBe('xp-acc-2');
+      expect(savedAcc2DupXp.points).toBe(120);
+
+      const localXps = await storage.list<XpEventRecord>('xp_events', { accountId: 'local' });
+      const acc2Xps = await storage.list<XpEventRecord>('xp_events', { accountId: 'acc-2' });
+      expect(localXps.map((item) => item.id)).toEqual(['xp-local']);
+      expect(acc2Xps.map((item) => item.id)).toEqual(['xp-acc-2']);
+    });
+
     it('mantém unicidade [accountId+key] em app_settings e armazena activities', async () => {
       const storage = setup();
       const setting1: AppSettingRecord = {

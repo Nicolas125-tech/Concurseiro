@@ -254,7 +254,10 @@ export class DexieIndexedDbAdapter implements StoragePort {
     if (APPEND_ONLY_COLLECTIONS.has(name)) {
       const idemKey = extractIdempotencyKey(record);
       if (idemKey) {
-        const existingByKey = await table.where('idempotencyKey').equals(idemKey).first();
+        const existingByKey = await table
+          .where('[accountId+idempotencyKey]')
+          .equals([record.accountId, idemKey])
+          .first();
         if (existingByKey) {
           return { ...existingByKey } as T;
         }

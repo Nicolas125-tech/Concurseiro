@@ -103,7 +103,10 @@ export class InMemoryStorageAdapter implements StoragePort {
       const idemKey = extractIdempotencyKey(record);
       if (idemKey) {
         for (const existing of table.values()) {
-          if (extractIdempotencyKey(existing) === idemKey) {
+          if (
+            existing.accountId === record.accountId &&
+            extractIdempotencyKey(existing) === idemKey
+          ) {
             return { ...existing } as T;
           }
         }
