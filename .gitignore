@@ -1,0 +1,28 @@
+# Dependências e caches
+node_modules/
+.pnpm-store/
+.turbo/
+.vite/
+.cache/
+
+# Builds e artefatos
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Rust / Tauri
+target/
+src-tauri/gen/
+
+# Ambiente e segredos
+.env
+.env.*
+!.env.example
+
+# SO e editores
+.DS_Store
+Thumbs.db
+*.log
