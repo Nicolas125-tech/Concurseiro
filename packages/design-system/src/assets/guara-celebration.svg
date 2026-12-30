@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" fill="none">
+  <!-- Linha mineral de apoio -->
+  <line x1="38" y1="162" x2="142" y2="162" stroke="#75685C" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+  <ellipse cx="90" cy="162" rx="44" ry="4" fill="#4F453E" opacity="0.22"/>
+
+  <!-- Marca editorial de conquista -->
+  <path d="M144 22l4.5 11.5L160 38l-11.5 4.5L144 54l-4.5-11.5L128 38l11.5-4.5L144 22z" fill="#B84418" stroke="#E87E52" stroke-width="1"/>
+  <circle cx="126" cy="24" r="3" fill="#E87E52"/>
+
+  <!-- Cauda erguida -->
+  <polygon points="108,104 134,94 144,74 140,98 124,114 108,116" fill="#B84418"/>
+  <polygon points="134,94 144,74 142,88 134,98" fill="#F4F0EA"/>
+
+  <!-- Pernas longas firmes e visíveis -->
+  <polygon points="102,108 112,108 115,160 107,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="107,110 111,110 113,158 109,158" fill="#4F453E"/>
+  <polygon points="102,100 112,100 112,114 102,114" fill="#B84418"/>
+
+  <polygon points="71,104 81,104 80,160 72,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="73,106 77,106 76.5,158 73.5,158" fill="#4F453E"/>
+  <polygon points="88,106 97,106 98,160 90,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="90,108 93.5,108 94,158 91,158" fill="#4F453E"/>
+  <polygon points="71,92 82,92 81,112 71,112" fill="#D95D2B"/>
+  <polygon points="87,94 97,94 97,112 88,112" fill="#B84418"/>
+
+  <!-- Patas -->
+  <polygon points="69,160 80,160 80,163 68,163" fill="#4F453E"/>
+  <polygon points="89,160 99,160 100,163 89,163" fill="#4F453E"/>
+  <polygon points="106,160 116,160 117,163 106,163" fill="#4F453E"/>
+
+  <!-- Corpo ereto -->
+  <polygon points="66,96 78,72 104,72 114,96 108,116 72,116" fill="#D95D2B"/>
+  <polygon points="90,72 104,72 114,96 108,116 90,116" fill="#B84418"/>
+  <polygon points="76,80 90,74 96,96 84,116 78,98" fill="#F4F0EA"/>
+
+  <!-- Crina dorsal escura -->
+  <polygon points="68,62 86,40 108,54 110,78 96,70 74,74" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="86,40 98,48 94,64 78,62" fill="#4F453E"/>
+
+  <!-- Orelhas altas -->
+  <polygon points="62,52 58,10 78,38" fill="#D95D2B" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="58,10 66,22 60,29" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="66,43 64,22 73,37" fill="#F4F0EA"/>
+
+  <polygon points="104,50 106,12 90,38" fill="#B84418" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="106,12 99,24 105,30" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="100,42 101,24 94,37" fill="#EFECE6"/>
+
+  <!-- Cabeça erguida -->
+  <polygon points="84,34 62,52 68,70 84,80" fill="#D95D2B"/>
+  <polygon points="84,34 104,50 98,70 84,80" fill="#B84418"/>
+  <polygon points="84,34 72,48 84,54 95,48" fill="#E87E52"/>
+
+  <polygon points="62,52 68,70 75,63 69,52" fill="#F4F0EA"/>
+  <polygon points="104,50 98,70 91,63 97,51" fill="#EFECE6"/>
+
+  <!-- Focinho longo -->
+  <polygon points="75,54 91,54 88,78 83,84 78,78" fill="#2F2925" stroke="#5A4F46" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="79.5,54 86.5,54 85,74 81,74" fill="#4F453E"/>
+  <polygon points="79,76 87,76 83,84" fill="#1E1A17" stroke="#6B5F54" stroke-width="0.9" stroke-linejoin="round"/>
+
+  <!-- Olhos serenos de conquista -->
+  <path d="M68 53l4.5-3 4 3" stroke="#1E1A17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M90 53l4-3 4.5 3" stroke="#1E1A17" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
