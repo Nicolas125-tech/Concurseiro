@@ -1,0 +1,51 @@
+export const STORAGE_SCHEMA_VERSION = 1;
+export const DEFAULT_STORAGE_DB_NAME = 'guara_local_db';
+
+export const DOMAIN_COLLECTIONS = [
+  'app_settings',
+  'exam_profiles',
+  'subjects',
+  'topics',
+  'exam_topic_links',
+  'session_logs',
+  'xp_events',
+  'activities',
+] as const;
+
+export type DomainCollectionName = (typeof DOMAIN_COLLECTIONS)[number];
+
+export const APPEND_ONLY_COLLECTIONS: ReadonlySet<DomainCollectionName> = new Set([
+  'session_logs',
+  'xp_events',
+]);
+
+const DOMAIN_COLLECTION_SET: ReadonlySet<string> = new Set(DOMAIN_COLLECTIONS);
+
+export const V1_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
+  app_settings: 'id, &[accountId+key], accountId, updatedAt',
+  exam_profiles: 'id, accountId, status, updatedAt, [accountId+updatedAt]',
+  subjects: 'id, accountId, updatedAt, [accountId+updatedAt]',
+  topics: 'id, accountId, subjectId, updatedAt, [accountId+updatedAt]',
+  exam_topic_links: 'id, accountId, examProfileId, topicId, updatedAt, [accountId+updatedAt]',
+  session_logs: 'id, accountId, startedAt, &idempotencyKey, [accountId+updatedAt]',
+  xp_events: 'id, accountId, &idempotencyKey, [accountId+updatedAt]',
+  activities: 'id, accountId, status, createdAt, [accountId+updatedAt]',
+  sync_outbox: 'id, accountId, status, idempotencyKey, createdAt, [accountId+status]',
+  schema_migrations: 'version, appliedAt, checksum',
+};
+
+export function assertDomainCollection(collection: string): DomainCollectionName {
+  if (!DOMAIN_COLLECTION_SET.has(collection)) {
+    throw new Error(`Coleção de armazenamento desconhecida: "${collection}".`);
+  }
+  return collection as DomainCollectionName;
+}
+
+export function getStoreDefinitionsForVersion(
+  version: number,
+): Readonly<Record<string, string>> {
+  if (version < 1) {
+    throw new Error(`Versão de schema inválida: ${version}.`);
+  }
+  return V1_STORE_DEFINITIONS;
+}
