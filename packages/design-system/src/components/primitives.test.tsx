@@ -7,7 +7,7 @@ import { ToggleGroup, ToggleGroupItem } from './ToggleGroup';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from './Field';
 import { Input } from './Input';
 import { Badge } from './Badge';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './Card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './Card';
 import {
   Dialog,
   DialogContent,
@@ -154,5 +154,18 @@ describe('Primitivos compostos de formulário, cartão, selo e overlays', () => 
     await user.keyboard('{Escape}');
     await user.click(screen.getByRole('button', { name: 'Abrir painel' }));
     expect(await screen.findByRole('dialog', { name: 'Material complementar' })).toBeInTheDocument();
+  });
+});
+
+describe('CardFooter', () => {
+  it('habilita flex-wrap para conter botões em viewports estreitos como 320px', () => {
+    render(
+      <CardFooter data-testid="card-footer">
+        <Button variant="ghost">Restaurar meta</Button>
+        <Button variant="outline">Salvar preferência</Button>
+      </CardFooter>,
+    );
+
+    expect(screen.getByTestId('card-footer')).toHaveClass('flex', 'flex-wrap');
   });
 });
