@@ -1,9 +1,9 @@
 /* ==========================================================================
-   GuarÃ¡ Design Tokens v6.0 â€” "Cerrado Mineral Minimalista"
+   Guará Design Tokens v6.0 — "Cerrado Mineral Minimalista"
    Engenharia de cores em OKLCH (60-30-10) + Tipografia (.woff2) + Motion GPU-only
    Arquitetura em 3 camadas:
-     1. Primitive  (valores brutos imutÃ¡veis da marca e escala)
-     2. Semantic   (papÃ©is de cor, superfÃ­cie, texto, espaÃ§o, movimento; claro/escuro)
+     1. Primitive  (valores brutos imutáveis da marca e escala)
+     2. Semantic   (papéis de cor, superfície, texto, espaço, movimento; claro/escuro)
      3. Component  (contratos por componente)
    ========================================================================== */
 
