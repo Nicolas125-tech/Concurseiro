@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" fill="none">
+  <!-- Linha mineral de apoio (visível em fundo claro e escuro) -->
+  <line x1="38" y1="162" x2="142" y2="162" stroke="#75685C" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+  <ellipse cx="90" cy="162" rx="44" ry="4" fill="#4F453E" opacity="0.22"/>
+
+  <!-- Cauda esguia com ponta clara -->
+  <polygon points="108,108 134,104 146,88 140,108 124,120 108,120" fill="#B84418"/>
+  <polygon points="134,104 146,88 143,99 135,107" fill="#F4F0EA"/>
+
+  <!-- Pernas traseiras longas ("meias pretas" — assinatura do lobo-guará) -->
+  <polygon points="102,110 112,110 115,160 107,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="107,112 111,112 113,158 109,158" fill="#4F453E"/>
+  <polygon points="102,102 112,102 112,116 102,116" fill="#B84418"/>
+
+  <!-- Pernas dianteiras longas e esguias -->
+  <polygon points="71,106 81,106 80,160 72,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="73,108 77,108 76.5,158 73.5,158" fill="#4F453E"/>
+  <polygon points="88,108 97,108 98,160 90,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="90,110 93.5,110 94,158 91,158" fill="#4F453E"/>
+  <polygon points="71,94 82,94 81,114 71,114" fill="#D95D2B"/>
+  <polygon points="87,96 97,96 97,114 88,114" fill="#B84418"/>
+
+  <!-- Patas angulares sobre a linha -->
+  <polygon points="69,160 80,160 80,163 68,163" fill="#4F453E"/>
+  <polygon points="89,160 99,160 100,163 89,163" fill="#4F453E"/>
+  <polygon points="106,160 116,160 117,163 106,163" fill="#4F453E"/>
+
+  <!-- Corpo esguio facetado -->
+  <polygon points="66,98 78,76 104,76 114,98 108,118 72,118" fill="#D95D2B"/>
+  <polygon points="90,76 104,76 114,98 108,118 90,118" fill="#B84418"/>
+  <polygon points="76,84 90,78 96,98 84,118 78,100" fill="#F4F0EA"/>
+
+  <!-- Crina dorsal escura característica -->
+  <polygon points="68,66 86,44 108,58 110,82 96,74 74,78" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="86,44 98,52 94,68 78,66" fill="#4F453E"/>
+
+  <!-- Orelha esquerda alta e pontuda -->
+  <polygon points="62,56 58,14 78,42" fill="#D95D2B" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="58,14 66,26 60,33" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="66,47 64,26 73,41" fill="#F4F0EA"/>
+
+  <!-- Orelha direita alta e pontuda -->
+  <polygon points="104,54 106,16 90,42" fill="#B84418" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="106,16 99,28 105,34" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="100,46 101,28 94,41" fill="#EFECE6"/>
+
+  <!-- Cabeça geométrica esguia -->
+  <polygon points="84,38 62,56 68,74 84,84" fill="#D95D2B"/>
+  <polygon points="84,38 104,54 98,74 84,84" fill="#B84418"/>
+  <polygon points="84,38 72,52 84,58 95,52" fill="#E87E52"/>
+
+  <!-- Laterais claras da mandíbula -->
+  <polygon points="62,56 68,74 75,67 69,56" fill="#F4F0EA"/>
+  <polygon points="104,54 98,74 91,67 97,55" fill="#EFECE6"/>
+
+  <!-- Focinho longo e angular -->
+  <polygon points="75,58 91,58 88,82 83,88 78,82" fill="#2F2925" stroke="#5A4F46" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="79.5,58 86.5,58 85,78 81,78" fill="#4F453E"/>
+  <polygon points="79,80 87,80 83,88" fill="#1E1A17" stroke="#6B5F54" stroke-width="0.9" stroke-linejoin="round"/>
+  <line x1="81" y1="82" x2="85" y2="82" stroke="#F4F0EA" stroke-width="1.2" stroke-linecap="round" opacity="0.55"/>
+
+  <!-- Olhos estreitos e serenos -->
+  <polygon points="68,54 76,56.5 74.5,59.5 69,57" fill="#1E1A17"/>
+  <polygon points="98,54 90,56.5 91.5,59.5 97,57" fill="#1E1A17"/>
+  <circle cx="72.5" cy="56" r="1.2" fill="#F4F0EA"/>
+  <circle cx="93.5" cy="56" r="1.2" fill="#F4F0EA"/>
+</svg>

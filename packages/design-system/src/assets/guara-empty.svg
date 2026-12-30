@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" fill="none">
+  <!-- Linha mineral de apoio -->
+  <line x1="34" y1="158" x2="146" y2="158" stroke="#75685C" stroke-width="2" stroke-linecap="round" opacity="0.5"/>
+  <ellipse cx="90" cy="158" rx="48" ry="4" fill="#4F453E" opacity="0.18"/>
+
+  <!-- Cauda repousada -->
+  <polygon points="106,144 138,142 148,128 138,148 120,154 106,154" fill="#B84418"/>
+  <polygon points="138,142 148,128 144,140 137,145" fill="#F4F0EA"/>
+
+  <!-- Pernas dobradas em repouso visíveis em ambos os temas -->
+  <polygon points="62,126 72,126 71,156 63,156" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="64,128 68,128 67.5,154 64.5,154" fill="#4F453E"/>
+  <polygon points="102,126 112,126 114,156 105,156" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="106,128 110,128 111.5,154 107.5,154" fill="#4F453E"/>
+  <polygon points="60,155 72,155 72,158 59,158" fill="#4F453E"/>
+  <polygon points="104,155 115,155 116,158 104,158" fill="#4F453E"/>
+
+  <!-- Corpo sentado calmo -->
+  <polygon points="56,142 66,104 106,104 120,142 112,154 64,154" fill="#D95D2B"/>
+  <polygon points="88,104 106,104 120,142 112,154 88,154" fill="#B84418"/>
+  <polygon points="75,112 88,108 94,136 82,154 76,134" fill="#F4F0EA"/>
+
+  <!-- Crina dorsal escura -->
+  <polygon points="66,80 86,58 108,70 110,96 96,88 72,92" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="86,58 98,65 94,82 78,80" fill="#4F453E"/>
+
+  <!-- Orelhas altas em repouso -->
+  <polygon points="62,72 58,32 78,58" fill="#D95D2B" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="58,32 66,43 60,50" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="66,63 64,43 73,57" fill="#F4F0EA"/>
+
+  <polygon points="104,70 106,34 90,58" fill="#B84418" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="106,34 99,45 105,51" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="100,62 101,45 94,57" fill="#EFECE6"/>
+
+  <!-- Cabeça geométrica -->
+  <polygon points="84,54 62,72 68,90 84,100" fill="#D95D2B"/>
+  <polygon points="84,54 104,70 98,90 84,100" fill="#B84418"/>
+  <polygon points="84,54 72,68 84,74 95,68" fill="#E87E52"/>
+
+  <polygon points="62,72 68,90 75,83 69,72" fill="#F4F0EA"/>
+  <polygon points="104,70 98,90 91,83 97,71" fill="#EFECE6"/>
+
+  <!-- Focinho esguio -->
+  <polygon points="75,74 91,74 88,98 83,104 78,98" fill="#2F2925" stroke="#5A4F46" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="79.5,74 86.5,74 85,94 81,94" fill="#4F453E"/>
+  <polygon points="79,96 87,96 83,104" fill="#1E1A17" stroke="#6B5F54" stroke-width="0.9" stroke-linejoin="round"/>
+
+  <!-- Olhos calmos em repouso -->
+  <line x1="68" y1="72" x2="77" y2="73.5" stroke="#1E1A17" stroke-width="2.2" stroke-linecap="round"/>
+  <line x1="98" y1="72" x2="89" y2="73.5" stroke="#1E1A17" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,140 @@
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body {
+    margin: var(--space-0);
+    padding: var(--space-0);
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    overflow-x: clip;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  ::selection {
+    background-color: var(--accent-soft);
+    color: var(--accent-soft-fg);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--text);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-family: inherit;
+    color: inherit;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: var(--border-strong) solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+
+.font-mono,
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-sans {
+  font-family: var(--font-sans);
+}
+
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.prose-measure {
+  max-width: var(--measure-prose);
+}
+
+.guara-overlay-scroll {
+  overscroll-behavior: contain;
+}
+
+.guara-pressable {
+  transition-property: transform, background-color, border-color, color, opacity;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-pressable:not(:disabled):active {
+  transform: translateY(1px) scale(var(--press-scale));
+}
+
+.guara-tactile-primary {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+  border: var(--border-thin) solid var(--accent-edge);
+  border-bottom-width: var(--border-tactile);
+}
+
+@media (hover: hover) {
+  .guara-tactile-primary:hover:not(:disabled) {
+    background-color: var(--accent-hover);
+  }
+}
+
+.guara-tactile-outline {
+  background-color: var(--surface);
+  color: var(--text);
+  border: var(--border-thin) solid var(--border-edge);
+  border-bottom-width: var(--border-tactile);
+}
+
+@media (hover: hover) {
+  .guara-tactile-outline:hover:not(:disabled) {
+    background-color: var(--surface-2);
+  }
+}
+
+.guara-surface-ink {
+  background-color: var(--surface-ink);
+  color: var(--surface-ink-fg);
+  border: var(--border-thin) solid var(--surface-ink-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: var(--duration-instant) !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: var(--duration-instant) !important;
+  }
+}
+
+[data-reduced-motion='true'] *,
+[data-reduced-motion='true'] *::before,
+[data-reduced-motion='true'] *::after {
+  animation-duration: var(--duration-instant) !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: var(--duration-instant) !important;
+}

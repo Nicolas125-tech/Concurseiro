@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" width="180" height="180" fill="none">
+  <!-- Linha mineral de apoio -->
+  <line x1="36" y1="162" x2="144" y2="162" stroke="#75685C" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+  <ellipse cx="90" cy="162" rx="44" ry="4" fill="#4F453E" opacity="0.22"/>
+
+  <!-- Emblema discreto de foco geométrico -->
+  <polygon points="146,28 156,42 146,56 136,42" fill="#B84418" stroke="#E87E52" stroke-width="1"/>
+  <polygon points="146,35 151,42 146,49 141,42" fill="#F4F0EA"/>
+
+  <!-- Cauda alinhada em atenção -->
+  <polygon points="108,112 136,112 148,100 140,118 122,124 108,122" fill="#B84418"/>
+  <polygon points="136,112 148,100 144,111 136,116" fill="#F4F0EA"/>
+
+  <!-- Pernas longas escuras visíveis no claro e no escuro -->
+  <polygon points="104,110 114,110 118,160 110,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="109,112 113,112 115.5,158 111.5,158" fill="#4F453E"/>
+  <polygon points="103,102 113,102 114,116 104,116" fill="#B84418"/>
+
+  <polygon points="68,108 78,108 76,160 68,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="70,110 74,110 72.5,158 69.5,158" fill="#4F453E"/>
+  <polygon points="86,108 95,108 97,160 89,160" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="88,110 91.5,110 93,158 90,158" fill="#4F453E"/>
+  <polygon points="68,96 79,96 78,115 68,115" fill="#D95D2B"/>
+  <polygon points="85,98 95,98 95,115 86,115" fill="#B84418"/>
+
+  <!-- Patas -->
+  <polygon points="66,160 77,160 77,163 65,163" fill="#4F453E"/>
+  <polygon points="88,160 98,160 99,163 88,163" fill="#4F453E"/>
+  <polygon points="109,160 119,160 120,163 109,163" fill="#4F453E"/>
+
+  <!-- Corpo ligeiramente inclinado à frente -->
+  <polygon points="63,100 76,78 106,78 115,100 108,119 70,119" fill="#D95D2B"/>
+  <polygon points="88,78 106,78 115,100 108,119 88,119" fill="#B84418"/>
+  <polygon points="74,86 88,80 94,100 82,119 76,102" fill="#F4F0EA"/>
+
+  <!-- Crina dorsal escura destacada -->
+  <polygon points="66,70 84,48 108,60 110,84 95,76 72,80" fill="#2F2925" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="84,48 97,55 93,70 76,68" fill="#4F453E"/>
+
+  <!-- Orelhas altas inclinadas em alerta -->
+  <polygon points="60,60 54,19 76,46" fill="#D95D2B" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="54,19 63,30 57,38" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="64,51 61,31 71,45" fill="#F4F0EA"/>
+
+  <polygon points="103,58 108,21 89,46" fill="#B84418" stroke="#5A4F46" stroke-width="1.2" stroke-linejoin="round"/>
+  <polygon points="108,21 100,32 106,39" fill="#2F2925" stroke="#6B5F54" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="99,50 102,32 93,45" fill="#EFECE6"/>
+
+  <!-- Cabeça geométrica concentrada -->
+  <polygon points="82,42 60,60 66,78 82,88" fill="#D95D2B"/>
+  <polygon points="82,42 103,58 97,78 82,88" fill="#B84418"/>
+  <polygon points="82,42 70,56 82,62 94,56" fill="#E87E52"/>
+
+  <polygon points="60,60 66,78 73,71 67,60" fill="#F4F0EA"/>
+  <polygon points="103,58 97,78 90,71 96,59" fill="#EFECE6"/>
+
+  <!-- Focinho longo -->
+  <polygon points="73,62 90,62 87,86 81.5,92 76,86" fill="#2F2925" stroke="#5A4F46" stroke-width="1" stroke-linejoin="round"/>
+  <polygon points="78,62 85,62 83.5,82 79.5,82" fill="#4F453E"/>
+  <polygon points="77.5,84 85.5,84 81.5,92" fill="#1E1A17" stroke="#6B5F54" stroke-width="0.9" stroke-linejoin="round"/>
+
+  <!-- Olhos focados -->
+  <polygon points="66,58 75,61 74,63.5 67,61" fill="#1E1A17"/>
+  <polygon points="97,58 88,61 89,63.5 96,61" fill="#1E1A17"/>
+  <line x1="65" y1="55.5" x2="76" y2="59" stroke="#2F2925" stroke-width="2" stroke-linecap="round"/>
+  <line x1="98" y1="55.5" x2="87" y2="59" stroke="#2F2925" stroke-width="2" stroke-linecap="round"/>
+</svg>
