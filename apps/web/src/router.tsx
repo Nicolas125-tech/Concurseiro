@@ -34,6 +34,9 @@ const LazySettingsCategoryPage = lazy(
 const LazyAppearanceSettingsPage = lazy(
   () => import('./features/settings-appearance/AppearanceSettingsPage'),
 );
+const LazyAiSettingsPage = lazy(
+  () => import('./features/settings-ai/AiSettingsPage'),
+);
 const LazyProfileSettingsPage = lazy(
   () => import('./features/settings-local/ProfileSettingsPage'),
 );
@@ -254,6 +257,8 @@ const settingsCategoryRoutes = SETTINGS_CATEGORIES.map((category: SettingsCatego
           <LazyExamProfileSettingsPage />
         ) : category.id === 'C-05' ? (
           <LazyAppearanceSettingsPage />
+        ) : category.id === 'C-06' ? (
+          <LazyAiSettingsPage />
         ) : category.id === 'C-08' ? (
           <LazyDataBackupSettingsPage />
         ) : category.id === 'C-09' ? (

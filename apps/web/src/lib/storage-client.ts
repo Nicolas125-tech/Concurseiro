@@ -503,6 +503,23 @@ export async function wipeAllLocalData(
       } catch {
         // Cache visual opcional indisponível.
       }
+      try {
+        const session = globalThis.sessionStorage;
+        if (session) {
+          const toRemove: string[] = [];
+          for (let i = 0; i < session.length; i += 1) {
+            const key = session.key(i);
+            if (key && key.startsWith('guara:vault:session:')) {
+              toRemove.push(key);
+            }
+          }
+          for (const key of toRemove) {
+            session.removeItem(key);
+          }
+        }
+      } catch {
+        // Armazenamento de sessão opcional indisponível.
+      }
       options.resetAppearance?.();
     },
     resetClientState: () => {

@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@guara/adapters-ai": "workspace:*",
     "@guara/adapters-platform": "workspace:*",
     "@guara/adapters-storage": "workspace:*",
     "@guara/core": "workspace:*",
