@@ -34,6 +34,24 @@ const LazySettingsCategoryPage = lazy(
 const LazyAppearanceSettingsPage = lazy(
   () => import('./features/settings-appearance/AppearanceSettingsPage'),
 );
+const LazyProfileSettingsPage = lazy(
+  () => import('./features/settings-local/ProfileSettingsPage'),
+);
+const LazyExamProfileSettingsPage = lazy(
+  () => import('./features/settings-local/ExamProfileSettingsPage'),
+);
+const LazyDataBackupSettingsPage = lazy(
+  () => import('./features/settings-local/DataBackupSettingsPage'),
+);
+const LazySystemAboutSettingsPage = lazy(
+  () => import('./features/settings-local/SystemAboutSettingsPage'),
+);
+const LazyDeleteLocalDataPage = lazy(
+  () => import('./features/settings-local/DeleteLocalDataPage'),
+);
+const LazyAccountClosedPage = lazy(
+  () => import('./features/settings-local/AccountClosedPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -152,7 +170,23 @@ const standaloneRoutes = ROUTES_CATALOG.filter((route) => STANDALONE_PATHS.has(r
     createRoute({
       getParentRoute: () => rootRoute,
       path: route.path,
-      component: () => <StandalonePlaceholder route={route} />,
+      component: () => {
+        if (route.path === '/conta/excluir') {
+          return (
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LazyDeleteLocalDataPage />
+            </Suspense>
+          );
+        }
+        if (route.path === '/acesso/encerrado') {
+          return (
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LazyAccountClosedPage />
+            </Suspense>
+          );
+        }
+        return <StandalonePlaceholder route={route} />;
+      },
     }),
 );
 
@@ -214,8 +248,16 @@ const settingsCategoryRoutes = SETTINGS_CATEGORIES.map((category: SettingsCatego
     path: category.path.replace('/config/', ''),
     component: () => (
       <Suspense fallback={<RouteLoadingFallback />}>
-        {category.id === 'C-05' ? (
+        {category.id === 'C-01' ? (
+          <LazyProfileSettingsPage />
+        ) : category.id === 'C-03' ? (
+          <LazyExamProfileSettingsPage />
+        ) : category.id === 'C-05' ? (
           <LazyAppearanceSettingsPage />
+        ) : category.id === 'C-08' ? (
+          <LazyDataBackupSettingsPage />
+        ) : category.id === 'C-09' ? (
+          <LazySystemAboutSettingsPage />
         ) : (
           <LazySettingsCategoryPage category={category} />
         )}
