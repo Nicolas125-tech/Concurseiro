@@ -56,3 +56,9 @@ export {
   type ToggleGroupItemProps,
   type ToggleGroupProps,
 } from './components/ToggleGroup';
+export {
+  ALLOWED_APPEARANCE_CSS_VARS,
+  applyAppearance,
+  disableTransitions,
+  type AppearanceDomInput,
+} from './theme/index';
