@@ -14,18 +14,9 @@ import {
   Sun,
   Timer,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { GuaraLogo, cn } from '@guara/design-system';
+import { ExamSwitcherSync } from '../features/syllabus/ExamSwitcherSync';
 import { SIDEBAR_NAV_ITEMS, type SidebarNavItem } from '../lib/routes-catalog';
-import {
-  ACTIVE_EXAM_SETTING_KEY,
-  DEFAULT_EXAM_OPTIONS,
-  getAppSetting,
-  listExamProfiles,
-  setAppSetting,
-  storageAdapter,
-  type ExamOption,
-} from '../lib/storage-client';
 import { useAppearanceStore } from '../stores/appearance.store';
 import { useUiStore } from '../stores/ui.store';
 import { ActivityPopover } from './ActivityPopover';
@@ -65,45 +56,12 @@ export function Sidebar() {
   const toggleSidebar = useUiStore((state) => state.toggleSidebar);
   const setQuickModalOpen = useUiStore((state) => state.setQuickModalOpen);
   const activeTimerRunning = useUiStore((state) => state.activeTimerRunning);
-  const accountId = useUiStore((state) => state.activeAccountId);
 
   const theme = useAppearanceStore((state) => state.resolvedTheme);
   const toggleTheme = useAppearanceStore((state) => state.toggleResolvedTheme);
-  const [examOptions, setExamOptions] = useState<readonly ExamOption[]>(DEFAULT_EXAM_OPTIONS);
-  const [selectedExam, setSelectedExam] = useState<string>('geral');
-
-  useEffect(() => {
-    let active = true;
-    void Promise.all([
-      getAppSetting(storageAdapter, accountId, ACTIVE_EXAM_SETTING_KEY),
-      listExamProfiles(storageAdapter, accountId),
-    ]).then(([saved, profiles]) => {
-      if (!active) {
-        return;
-      }
-      const activeProfiles = profiles
-        .filter((profile) => profile.status === 'active')
-        .map((profile) => ({ id: profile.id, label: profile.name }));
-      const options = activeProfiles.length > 0 ? activeProfiles : DEFAULT_EXAM_OPTIONS;
-      setExamOptions(options);
-      if (saved && options.some((option) => option.id === saved)) {
-        setSelectedExam(saved);
-      } else {
-        setSelectedExam(options[0]?.id ?? 'geral');
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, [accountId, location.pathname]);
 
   function handleThemeToggle() {
     toggleTheme();
-  }
-
-  function handleExamChange(nextExamId: string) {
-    setSelectedExam(nextExamId);
-    void setAppSetting(storageAdapter, accountId, ACTIVE_EXAM_SETTING_KEY, nextExamId);
   }
 
   return (
@@ -129,29 +87,7 @@ export function Sidebar() {
           </Link>
         </div>
 
-        {!collapsed ? (
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="guara-exam-selector"
-              className="px-1 text-xs font-semibold text-muted-foreground"
-            >
-              Concurso ativo
-            </label>
-            <select
-              id="guara-exam-selector"
-              aria-label="Selecionar concurso ativo"
-              value={selectedExam}
-              onChange={(event) => handleExamChange(event.target.value)}
-              className="guara-native-select min-h-9 w-full px-2.5 text-sm font-medium"
-            >
-              {examOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : null}
+        {!collapsed ? <ExamSwitcherSync /> : null}
 
         <nav aria-label="Menu principal" className="flex flex-col gap-1">
           {SIDEBAR_NAV_ITEMS.map((item) => {

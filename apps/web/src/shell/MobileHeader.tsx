@@ -22,6 +22,7 @@ import {
   SheetTrigger,
   cn,
 } from '@guara/design-system';
+import { ExamSwitcherSync } from '../features/syllabus/ExamSwitcherSync';
 import { SIDEBAR_NAV_ITEMS, type SidebarNavItem } from '../lib/routes-catalog';
 import { useAppearanceStore } from '../stores/appearance.store';
 import { useUiStore } from '../stores/ui.store';
@@ -77,6 +78,8 @@ export function MobileHeader() {
             </SheetTitle>
             <SheetDescription>Navegação principal do aplicativo.</SheetDescription>
           </SheetHeader>
+
+          <ExamSwitcherSync />
 
           <nav aria-label="Menu principal móvel" className="flex flex-col gap-1">
             {SIDEBAR_NAV_ITEMS.map((item) => {

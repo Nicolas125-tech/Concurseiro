@@ -22,6 +22,8 @@ export interface ExamProfileRecord extends EntityRecord {
   readonly radarKeywords: readonly string[];
   readonly board?: string;
   readonly examDate?: string | null;
+  readonly cutoffScore?: number | null;
+  readonly scoringMode?: 'standard' | 'cebraspe';
   readonly status: ExamProfileStatus;
 }
 

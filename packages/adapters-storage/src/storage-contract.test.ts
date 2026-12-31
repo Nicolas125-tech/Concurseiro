@@ -507,6 +507,66 @@ function runStorageContractSuite(
       expect((localRows[0] as typeof qLocal | undefined)?.isRemovable).toBe(true);
       expect((localRows[0] as typeof qLocal | undefined)?.sourcePackId).toBe('starter-public-v1');
     });
+
+    it('isola subjects, topics e exam_topic_links por [accountId+canonicalKey]', async () => {
+      const storage = setup();
+
+      const subjLocal = {
+        ...makeSubject('subj-1', 'local'),
+        canonicalKey: 'direito-administrativo',
+        name: 'Direito Administrativo',
+      };
+      const subjOther = {
+        ...subjLocal,
+        id: 'subj-2',
+        accountId: 'acc-2',
+      };
+      const subjDup = {
+        ...subjLocal,
+        id: 'subj-3',
+        updatedAt: LATER_TIME,
+        revision: 2,
+      };
+      await storage.put('subjects', subjLocal);
+      await storage.put('subjects', subjOther);
+      const savedSubjDup = await storage.put('subjects', subjDup);
+      expect(savedSubjDup.id).toBe('subj-1');
+      expect(await storage.list('subjects', { accountId: 'local' })).toHaveLength(1);
+      expect(await storage.list('subjects', { accountId: 'acc-2' })).toHaveLength(1);
+
+      const topicLocal = {
+        ...makeSubject('top-1', 'local'),
+        subjectId: 'subj-1',
+        canonicalKey: 'direito-administrativo:atos-administrativos',
+        name: 'Atos Administrativos',
+      };
+      const topicOther = { ...topicLocal, id: 'top-2', accountId: 'acc-2', subjectId: 'subj-2' };
+      const topicDup = { ...topicLocal, id: 'top-3', updatedAt: LATER_TIME, revision: 2 };
+      await storage.put('topics', topicLocal);
+      await storage.put('topics', topicOther);
+      expect((await storage.put('topics', topicDup)).id).toBe('top-1');
+      expect(await storage.list('topics', { accountId: 'local' })).toHaveLength(1);
+      expect(await storage.list('topics', { accountId: 'acc-2' })).toHaveLength(1);
+
+      const linkLocal = {
+        ...makeSubject('lnk-1', 'local'),
+        examProfileId: 'exam-1',
+        subjectId: 'subj-1',
+        topicId: 'top-1',
+        canonicalKey: 'exam-1:direito-administrativo:atos-administrativos',
+        weight: 'high',
+        decoupled: false,
+      };
+      const linkOther = { ...linkLocal, id: 'lnk-2', accountId: 'acc-2' };
+      const linkDup = { ...linkLocal, id: 'lnk-3', weight: 'low', updatedAt: LATER_TIME, revision: 2 };
+      await storage.put('exam_topic_links', linkLocal);
+      await storage.put('exam_topic_links', linkOther);
+      const savedLinkDup = await storage.put('exam_topic_links', linkDup);
+      expect(savedLinkDup.id).toBe('lnk-1');
+      expect((savedLinkDup as typeof linkDup).weight).toBe('low');
+      expect(await storage.list('exam_topic_links', { accountId: 'local' })).toHaveLength(1);
+      expect(await storage.list('exam_topic_links', { accountId: 'acc-2' })).toHaveLength(1);
+    });
   });
 }
 
@@ -647,5 +707,62 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
     await v3.close();
     await v3.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v4 ao evoluir v3 para v4 preservando vínculos e índices compostos', async () => {
+    const dbName = `guara_snap_v4_${Date.now()}`;
+    const v3 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 3,
+    });
+    await v3.put('subjects', makeSubject('legacy-no-key', 'local'));
+    await v3.put('subjects', {
+      ...makeSubject('snap-v3-subj', 'local'),
+      canonicalKey: 'direito-administrativo',
+      name: 'Direito Administrativo',
+    });
+    await v3.put('topics', {
+      ...makeSubject('snap-v3-topic', 'local'),
+      subjectId: 'snap-v3-subj',
+      canonicalKey: 'direito-administrativo:atos-administrativos',
+      name: 'Atos Administrativos',
+    });
+    await v3.put('exam_topic_links', {
+      ...makeSubject('snap-v3-link', 'local'),
+      examProfileId: 'exam-v3',
+      subjectId: 'snap-v3-subj',
+      topicId: 'snap-v3-topic',
+      canonicalKey: 'exam-v3:direito-administrativo:atos-administrativos',
+      weight: 'high',
+      decoupled: false,
+    });
+    await v3.close();
+
+    const v4 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 4,
+    });
+    const migrations = await v4.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 4)).toBe(true);
+    expect(await v4.getById('subjects', 'local', 'legacy-no-key')).not.toBeNull();
+    expect(await v4.getById('subjects', 'local', 'snap-v3-subj')).not.toBeNull();
+    expect(await v4.getById('topics', 'local', 'snap-v3-topic')).not.toBeNull();
+    expect(await v4.getById('exam_topic_links', 'local', 'snap-v3-link')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(4);
+    expect(snapshotName).toBe('guara_pre_migration_v4');
+    const snapshot = await readPreMigrationSnapshot(4, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(3);
+    expect(snapshot?.toVersion).toBe(4);
+    expect(snapshot?.tables.subjects).toHaveLength(2);
+    expect(snapshot?.tables.exam_topic_links).toHaveLength(1);
+
+    await v4.close();
+    await v4.deleteDatabase();
   });
 });
