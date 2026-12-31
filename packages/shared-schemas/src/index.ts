@@ -26,3 +26,4 @@ export const entityRecordSchema = z.object({
 export type EntityRecordDto = z.infer<typeof entityRecordSchema>;
 export * from './profile-settings.schema';
 export * from './backup.schema';
+export * from './ai-config.schema';

@@ -78,16 +78,26 @@ def attach_monitors(
     console_errors: list[str],
     page_errors: list[str],
     external_requests: list[str],
+    allowed_mock_prefixes: tuple[str, ...] = (),
+    ignore_expected_mock_network_errors: bool = False,
 ) -> None:
-    page.on(
-        "console",
-        lambda msg: console_errors.append(msg.text) if msg.type == "error" else None,
-    )
+    def handle_console(msg: Any) -> None:
+        if msg.type != "error":
+            return
+        text = str(msg.text)
+        if ignore_expected_mock_network_errors and "Failed to load resource:" in text:
+            if any(token in text for token in ("401", "429", "ERR_CONNECTION_REFUSED", "ERR_FAILED", "ERR_TIMED_OUT")):
+                return
+        console_errors.append(text)
+
+    page.on("console", handle_console)
     page.on("pageerror", lambda err: page_errors.append(str(err)))
     page.on(
         "request",
         lambda req: external_requests.append(req.url)
-        if req.url.startswith("http") and not req.url.startswith(base_url)
+        if req.url.startswith("http")
+        and not req.url.startswith(base_url)
+        and not any(req.url.startswith(prefix) for prefix in allowed_mock_prefixes)
         else None,
     )
 
@@ -778,6 +788,330 @@ def run_suite() -> dict[str, Any]:
                     "overflowPx": nic74_overflow,
                 }
                 ctx_nic74_err.close()
+
+                # 9. NIC-56 (C-06 /config/ia) fluxo feliz: CRUD, mascara, teste conexao, rota + fallback, reload, backup C-08 limpo, WCAG AA e overflow
+                mock_openai_base = "https://mock-openai.guara.test/v1"
+                mock_ollama_base = "http://127.0.0.1:11434"
+                ctx_c06 = browser.new_context(
+                    viewport={"width": 1280, "height": 800},
+                    accept_downloads=True,
+                )
+                page = ctx_c06.new_page()
+                attach_monitors(
+                    page,
+                    base_url,
+                    console_errors,
+                    page_errors,
+                    external_requests,
+                    allowed_mock_prefixes=(mock_openai_base, mock_ollama_base),
+                )
+
+                def handle_happy_openai(route: Any) -> None:
+                    req_url = route.request.url
+                    if req_url.endswith("/models"):
+                        route.fulfill(
+                            status=200,
+                            content_type="application/json",
+                            body=json.dumps({"data": [{"id": "modelo-a"}, {"id": "modelo-b"}]}),
+                        )
+                    else:
+                        route.fulfill(
+                            status=200,
+                            content_type="application/json",
+                            body=json.dumps({"choices": [{"message": {"content": "Resposta simulada"}}]}),
+                        )
+
+                page.route(f"{mock_openai_base}/**", handle_happy_openai)
+                page.route(
+                    f"{mock_ollama_base}/**",
+                    lambda route: route.fulfill(
+                        status=200,
+                        content_type="application/json",
+                        body=json.dumps({"models": [{"name": "llama3.2"}]}),
+                    ),
+                )
+
+                enter_local_mode(page, base_url)
+                page.goto(f"{base_url}/config/ia", wait_until="networkidle")
+                page.get_by_role("heading", name="IA e provedores").wait_for()
+                assert_no_forbidden_copy(page, forbidden_patterns, "c06_initial")
+
+                # Adiciona provedor OpenAI-compatible mockado
+                test_secret = "sk-e2e-secret-9999abcd"
+                page.get_by_role("button", name="Adicionar provedor").click()
+                dlg = page.get_by_role("dialog")
+                dlg.wait_for()
+                dlg.get_by_label("Tipo de provedor").select_option("openai_compatible")
+                dlg.get_by_label("Nome").fill("Provedor Teste")
+                dlg.get_by_label("Endereço base (URL)").fill(mock_openai_base)
+                dlg.get_by_label("Modelos (separados por vírgula)").fill("modelo-a, modelo-b")
+                dlg.get_by_label("Chave API", exact=True).fill(test_secret)
+                dlg.get_by_role("button", name="Salvar provedor").click()
+
+                page.get_by_text("Provedor Teste", exact=True).wait_for()
+                page.get_by_text("••••abcd", exact=True).wait_for()
+                assert test_secret not in page.inner_text("body")
+                assert_no_forbidden_copy(page, forbidden_patterns, "c06_after_add")
+
+                # Confirma zero vazamento em localStorage, sessionStorage (sem opt-in) e Dexie
+                ls_dump = page.evaluate("JSON.stringify(Object.entries(localStorage))")
+                ss_dump = page.evaluate("JSON.stringify(Object.entries(sessionStorage))")
+                assert test_secret not in ls_dump
+                assert test_secret not in ss_dump
+                dexie_ai_dump = page.evaluate(
+                    """() => new Promise((resolve, reject) => {
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const tx = db.transaction('ai_provider_configs', 'readonly');
+                        const all = tx.objectStore('ai_provider_configs').getAll();
+                        all.onsuccess = () => { db.close(); resolve(JSON.stringify(all.result)); };
+                        all.onerror = () => { db.close(); reject(all.error); };
+                      };
+                    })"""
+                )
+                assert test_secret not in dexie_ai_dump
+                assert "apiKey" not in dexie_ai_dump
+
+                # Testar conexao (aria-live="polite")
+                page.get_by_role("button", name="Testar conexão de Provedor Teste").click()
+                live_ok = page.get_by_text("Conexão OK")
+                live_ok.wait_for()
+                assert live_ok.evaluate("el => el.getAttribute('aria-live')") == "polite"
+
+                # Adiciona Ollama local para fallback e configura rota
+                page.get_by_role("button", name="Adicionar provedor").click()
+                dlg = page.get_by_role("dialog")
+                dlg.wait_for()
+                dlg.get_by_label("Tipo de provedor").select_option("ollama")
+                dlg.get_by_label("Nome").fill("Ollama local")
+                dlg.get_by_label("Endereço base (URL)").fill(mock_ollama_base)
+                dlg.get_by_label("Modelos (separados por vírgula)").fill("llama3.2")
+                dlg.get_by_role("button", name="Salvar provedor").click()
+                page.get_by_text("Ollama local", exact=True).wait_for()
+
+                primary_select = page.locator("#route-primary-learn_micro_lesson")
+                primary_val = primary_select.evaluate(
+                    "sel => Array.from(sel.options).find(o => o.text.includes('Provedor Teste — modelo-a'))?.value || ''"
+                )
+                assert primary_val, "Opcao primaria de Provedor Teste nao encontrada"
+                primary_select.select_option(primary_val)
+                page.get_by_text("Rota de IA salva.").wait_for()
+
+                fallback_select = page.locator("#route-fallback-learn_micro_lesson")
+                fallback_val = fallback_select.evaluate(
+                    "sel => Array.from(sel.options).find(o => o.text.includes('Ollama local — llama3.2'))?.value || ''"
+                )
+                assert fallback_val, "Opcao fallback Ollama nao encontrada"
+                fallback_select.select_option(fallback_val)
+                page.get_by_text("Rota de IA salva.").wait_for()
+
+                # Reload confirma persistencia de metadados e rota sem vazar chave
+                page.reload(wait_until="networkidle")
+                page.get_by_text("Provedor Teste", exact=True).wait_for()
+                page.get_by_text("Ollama local", exact=True).wait_for()
+                assert page.locator("#route-primary-learn_micro_lesson").input_value() == primary_val
+                assert page.locator("#route-fallback-learn_micro_lesson").input_value() == fallback_val
+                assert test_secret not in page.evaluate("JSON.stringify(Object.entries(localStorage))")
+                assert test_secret not in page.evaluate("JSON.stringify(Object.entries(sessionStorage))")
+
+                # Backup JSON C-08 nao contem segredo nem campos de chave
+                page.goto(f"{base_url}/config/dados", wait_until="networkidle")
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    with page.expect_download() as dl_c06_backup:
+                        page.get_by_role("button", name="Exportar backup JSON").click()
+                    dl_path = Path(tmp_dir) / dl_c06_backup.value.suggested_filename
+                    dl_c06_backup.value.save_as(str(dl_path))
+                    backup_raw = dl_path.read_text(encoding="utf-8")
+                    assert test_secret not in backup_raw
+                    for forbidden_key in ("apiKey", "token", "secret", "password", "authorization"):
+                        assert f'"{forbidden_key}"' not in backup_raw
+
+                # Contraste WCAG AA claro/escuro e overflow 0 px em 1280/360/320
+                page.goto(f"{base_url}/config/ia", wait_until="networkidle")
+                page.get_by_role("heading", name="IA e provedores").wait_for()
+                c06_contrast_light = measure_contrast(page, "h2")
+                assert (c06_contrast_light["ratio"] or 0) >= 4.5, c06_contrast_light
+                c06_overflow: dict[str, int] = {}
+                for width in (1280, 360, 320):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    page.wait_for_timeout(80)
+                    ov = max(0, page.evaluate("document.documentElement.scrollWidth") - width)
+                    c06_overflow[str(width)] = ov
+                    assert ov == 0, f"Overflow {ov}px em /config/ia ({width}px)"
+                page.set_viewport_size({"width": 1280, "height": 800})
+                page.get_by_role("button", name="Ativar tema escuro").click()
+                page.wait_for_timeout(80)
+                c06_contrast_dark = measure_contrast(page, "h2")
+                assert (c06_contrast_dark["ratio"] or 0) >= 4.5, c06_contrast_dark
+
+                results["scenarios"]["c06_happy_path"] = {
+                    "status": "PASS",
+                    "maskedKeyVisible": True,
+                    "backupClean": True,
+                    "contrastLightH2": c06_contrast_light["ratio"],
+                    "contrastDarkH2": c06_contrast_dark["ratio"],
+                    "overflowPx": c06_overflow,
+                }
+                ctx_c06.close()
+
+                # 10. NIC-56 (C-06 /config/ia) matriz de erros: SSRF, Ollama offline, 401 redigido, 429 sem bloqueio, aviso opt-in e confirmacao de remocao
+                ctx_c06_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                page = ctx_c06_err.new_page()
+                attach_monitors(
+                    page,
+                    base_url,
+                    console_errors,
+                    page_errors,
+                    external_requests,
+                    allowed_mock_prefixes=(mock_openai_base, mock_ollama_base),
+                    ignore_expected_mock_network_errors=True,
+                )
+
+                ssrf_requests_seen: list[str] = []
+                page.route(
+                    "http://169.254.169.254/**",
+                    lambda route: (ssrf_requests_seen.append(route.request.url), route.abort()),
+                )
+                page.route(
+                    "http://192.168.1.10:11434/**",
+                    lambda route: (ssrf_requests_seen.append(route.request.url), route.abort()),
+                )
+                page.route(
+                    "http://api.openai.com/**",
+                    lambda route: (ssrf_requests_seen.append(route.request.url), route.abort()),
+                )
+                page.route(f"{mock_ollama_base}/**", lambda route: route.abort("connectionrefused"))
+
+                mock_http_status = {"code": 401}
+                err_secret = "sk-err-secret-401xyz"
+
+                def handle_err_openai(route: Any) -> None:
+                    code = mock_http_status["code"]
+                    route.fulfill(
+                        status=code,
+                        content_type="application/json",
+                        body=json.dumps(
+                            {
+                                "error": {
+                                    "message": f"Falha HTTP {code} com chave {err_secret}",
+                                }
+                            }
+                        ),
+                    )
+
+                page.route(f"{mock_openai_base}/**", handle_err_openai)
+
+                enter_local_mode(page, base_url)
+                page.goto(f"{base_url}/config/ia", wait_until="networkidle")
+                page.get_by_role("heading", name="IA e provedores").wait_for()
+
+                ssrf_cases = [
+                    ("metadata_169", "ollama", "http://169.254.169.254"),
+                    ("private_192", "ollama", "http://192.168.1.10:11434"),
+                    ("http_openai", "openai", "http://api.openai.com/v1"),
+                    ("file_scheme", "openai_compatible", "file:///etc/passwd"),
+                    ("userinfo_url", "openai", "https://user:pass@api.openai.com/v1"),
+                ]
+
+                page.get_by_role("button", name="Adicionar provedor").click()
+                dlg = page.get_by_role("dialog")
+                dlg.wait_for()
+                for case_name, kind_val, bad_url in ssrf_cases:
+                    dlg.get_by_label("Tipo de provedor").select_option(kind_val)
+                    dlg.get_by_label("Endereço base (URL)").fill(bad_url)
+                    dlg.get_by_role("button", name="Salvar provedor").click()
+                    page.locator('[role="alert"]').first.wait_for()
+                    assert page.locator('[role="alert"]').count() == 1, case_name
+                assert ssrf_requests_seen == [], f"SSRF vazou rede: {ssrf_requests_seen}"
+
+                # Corrige para Ollama offline, testa conexao -> 1 alerta claro
+                dlg.get_by_label("Tipo de provedor").select_option("ollama")
+                dlg.get_by_label("Nome").fill("Ollama Offline")
+                dlg.get_by_label("Endereço base (URL)").fill(mock_ollama_base)
+                dlg.get_by_label("Modelos (separados por vírgula)").fill("llama3.2")
+                dlg.get_by_role("button", name="Salvar provedor").click()
+                page.get_by_text("Ollama Offline", exact=True).wait_for()
+
+                page.get_by_role("button", name="Testar conexão de Ollama Offline").click()
+                page.locator('[role="alert"]').first.wait_for()
+                assert page.locator('[role="alert"]').count() == 1
+                assert "ollama local não respondeu" in page.locator('[role="alert"]').first.inner_text().lower()
+
+                # Confirmacao acessivel de remocao (cancelar mantem; confirmar remove)
+                page.get_by_role("button", name="Remover Ollama Offline").click()
+                confirm_dlg = page.get_by_role("dialog")
+                confirm_dlg.wait_for()
+                confirm_dlg.get_by_role("button", name="Cancelar").click()
+                assert page.get_by_text("Ollama Offline", exact=True).is_visible()
+
+                page.get_by_role("button", name="Remover Ollama Offline").click()
+                confirm_dlg = page.get_by_role("dialog")
+                confirm_dlg.wait_for()
+                confirm_dlg.get_by_role("button", name="Confirmar remoção").click()
+                page.wait_for_function(
+                    "() => !document.body.innerText.includes('Ollama Offline')"
+                )
+                assert page.locator('[role="alert"]').count() == 0
+
+                # Adiciona provedor OpenAI-compatible com opt-in de sessao (verifica aviso XSS/extensoes)
+                page.get_by_role("button", name="Adicionar provedor").click()
+                dlg = page.get_by_role("dialog")
+                dlg.wait_for()
+                dlg.get_by_label("Tipo de provedor").select_option("openai_compatible")
+                dlg.get_by_label("Nome").fill("Provedor Erro")
+                dlg.get_by_label("Endereço base (URL)").fill(mock_openai_base)
+                dlg.get_by_label("Modelos (separados por vírgula)").fill("modelo-a")
+                dlg.get_by_label("Chave API", exact=True).fill(err_secret)
+                dlg.get_by_role("checkbox", name="Lembrar chave nesta sessão do navegador (sobrevive ao recarregar esta aba).").check()
+                assert "extensões" in dlg.inner_text().lower()
+                dlg.get_by_role("button", name="Salvar provedor").click()
+                page.get_by_text("Provedor Erro", exact=True).wait_for()
+                assert err_secret not in page.evaluate("JSON.stringify(Object.entries(localStorage))")
+
+                # 401 -> exatamente 1 alerta redigido (sem segredo em texto claro)
+                mock_http_status["code"] = 401
+                page.get_by_role("button", name="Testar conexão de Provedor Erro").click()
+                page.wait_for_function(
+                    "() => document.querySelectorAll('[role=\"alert\"]').length === 1 && document.querySelector('[role=\"alert\"]').textContent.toLowerCase().includes('chave api')"
+                )
+                err_text_401 = page.locator('[role="alert"]').first.inner_text()
+                assert err_secret not in err_text_401
+
+                # 429 -> exatamente 1 alerta de limite sem bloquear navegacao offline
+                mock_http_status["code"] = 429
+                page.get_by_role("button", name="Testar conexão de Provedor Erro").click()
+                page.wait_for_function(
+                    "() => document.querySelectorAll('[role=\"alert\"]').length === 1 && document.querySelector('[role=\"alert\"]').textContent.toLowerCase().includes('limite de requisições')"
+                )
+
+                # Verifica que remover tambem limpa segredo opt-in da sessionStorage
+                page.get_by_role("button", name="Remover Provedor Erro").click()
+                confirm_dlg = page.get_by_role("dialog")
+                confirm_dlg.wait_for()
+                confirm_dlg.get_by_role("button", name="Confirmar remoção").click()
+                page.wait_for_function(
+                    "() => !document.body.innerText.includes('Provedor Erro')"
+                )
+                assert err_secret not in page.evaluate("JSON.stringify(Object.entries(sessionStorage))")
+
+                # Verifica que navegacao offline continua livre para /hoje
+                page.get_by_role("link", name="Hoje").first.click()
+                page.wait_for_url("**/hoje")
+                page.get_by_role("heading", name="Hoje").wait_for()
+
+                assert_no_forbidden_copy(page, forbidden_patterns, "c06_error_matrix_end")
+                results["scenarios"]["c06_error_matrix"] = {
+                    "status": "PASS",
+                    "ssrfCasesBlocked": [case[0] for case in ssrf_cases],
+                    "ollamaOfflineHandled": True,
+                    "http401Redacted": True,
+                    "http429NonBlocking": True,
+                    "optInWarningShown": True,
+                    "deleteConfirmationVerified": True,
+                }
+                ctx_c06_err.close()
             finally:
                 browser.close()
     finally:

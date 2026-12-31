@@ -150,3 +150,24 @@ export function extractSettingKey(record: EntityRecord): string | null {
   const value = record.key;
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
+
+export function extractTaskKey(record: EntityRecord): string | null {
+  if (!('taskKey' in record)) {
+    return null;
+  }
+  const value = record.taskKey;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+const PROVIDER_SECRET_FIELD_REGEX =
+  /^(api[_-]?key|secret|token|password|senha|authorization|bearer|credential|private[_-]?key)$/i;
+
+export function assertNoSecretsInProviderConfig(record: EntityRecord): void {
+  for (const key of Object.keys(record)) {
+    if (PROVIDER_SECRET_FIELD_REGEX.test(key)) {
+      throw new Error(
+        `Operação negada: campo sensível "${key}" não pode ser gravado em ai_provider_configs.`,
+      );
+    }
+  }
+}

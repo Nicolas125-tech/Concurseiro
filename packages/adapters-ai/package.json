@@ -1,0 +1,17 @@
+{
+  "name": "@guara/adapters-ai",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@guara/core": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

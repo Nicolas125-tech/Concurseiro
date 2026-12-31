@@ -11,9 +11,11 @@ import type {
   StorageQueryOptions,
 } from '@guara/core/ports';
 import {
+  assertNoSecretsInProviderConfig,
   createMigrationRecord,
   extractIdempotencyKey,
   extractSettingKey,
+  extractTaskKey,
 } from './migrations';
 import {
   APPEND_ONLY_COLLECTIONS,
@@ -43,7 +45,9 @@ export class InMemoryStorageAdapter implements StoragePort {
     for (const name of DOMAIN_COLLECTIONS) {
       this.collections.set(name, new Map());
     }
-    this.migrations = [createMigrationRecord(STORAGE_SCHEMA_VERSION, clock.nowIso())];
+    this.migrations = Array.from({ length: STORAGE_SCHEMA_VERSION }, (_, index) =>
+      createMigrationRecord(index + 1, clock.nowIso()),
+    );
   }
 
   private getTable(collection: string): Map<EntityId, EntityRecord> {
@@ -121,6 +125,26 @@ export class InMemoryStorageAdapter implements StoragePort {
       const copy = { ...record };
       table.set(copy.id, copy);
       return { ...copy } as T;
+    }
+
+    if (name === 'ai_provider_configs') {
+      assertNoSecretsInProviderConfig(record);
+    }
+
+    if (name === 'ai_task_routes') {
+      const taskKey = extractTaskKey(record);
+      if (taskKey) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractTaskKey(existing) === taskKey
+          ) {
+            const merged = { ...record, id: existing.id };
+            table.set(existing.id, merged);
+            return { ...merged };
+          }
+        }
+      }
     }
 
     if (name === 'app_settings') {
