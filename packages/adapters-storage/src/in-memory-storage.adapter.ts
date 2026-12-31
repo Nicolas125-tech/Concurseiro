@@ -13,6 +13,7 @@ import type {
 import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
+  extractCanonicalKey,
   extractIdempotencyKey,
   extractSettingKey,
   extractTaskKey,
@@ -142,6 +143,22 @@ export class InMemoryStorageAdapter implements StoragePort {
             const merged = { ...record, id: existing.id };
             table.set(existing.id, merged);
             return { ...merged };
+          }
+        }
+      }
+    }
+
+    if (name === 'questions') {
+      const canonicalKey = extractCanonicalKey(record);
+      if (canonicalKey) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractCanonicalKey(existing) === canonicalKey
+          ) {
+            const merged = { ...record, id: existing.id };
+            table.set(existing.id, merged);
+            return { ...merged } as T;
           }
         }
       }

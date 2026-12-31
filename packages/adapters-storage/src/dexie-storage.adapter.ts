@@ -14,6 +14,7 @@ import type {
 import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
+  extractCanonicalKey,
   extractIdempotencyKey,
   extractSettingKey,
   extractTaskKey,
@@ -288,6 +289,21 @@ export class DexieIndexedDbAdapter implements StoragePort {
           .first();
         if (existingRoute) {
           const merged = { ...record, id: existingRoute.id };
+          await table.put(merged);
+          return { ...merged };
+        }
+      }
+    }
+
+    if (name === 'questions') {
+      const canonicalKey = extractCanonicalKey(record);
+      if (canonicalKey) {
+        const existingQuestion = await table
+          .where('[accountId+canonicalKey]')
+          .equals([record.accountId, canonicalKey])
+          .first();
+        if (existingQuestion) {
+          const merged = { ...record, id: existingQuestion.id };
           await table.put(merged);
           return { ...merged };
         }

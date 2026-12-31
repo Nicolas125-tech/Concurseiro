@@ -470,6 +470,43 @@ function runStorageContractSuite(
         /segredo|sensível|apiKey/i,
       );
     });
+    it('isola questões por [accountId+canonicalKey] e marca pacote removível', async () => {
+      const storage = setup();
+      const qLocal = {
+        id: 'q-1',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        revision: 1,
+        canonicalKey: 'starter-public-v1:q1',
+        sourcePackId: 'starter-public-v1',
+        isRemovable: true,
+        area: 'tribunais',
+      };
+      const qOtherAccount = {
+        ...qLocal,
+        id: 'q-2',
+        accountId: 'acc-2',
+      };
+      const qLocalDup = {
+        ...qLocal,
+        id: 'q-3',
+        updatedAt: LATER_TIME,
+        revision: 2,
+      };
+
+      await storage.put('questions', qLocal);
+      await storage.put('questions', qOtherAccount);
+      const savedDup = await storage.put('questions', qLocalDup);
+
+      expect(savedDup.id).toBe('q-1');
+      const localRows = await storage.list('questions', { accountId: 'local' });
+      const acc2Rows = await storage.list('questions', { accountId: 'acc-2' });
+      expect(localRows).toHaveLength(1);
+      expect(acc2Rows).toHaveLength(1);
+      expect((localRows[0] as typeof qLocal | undefined)?.isRemovable).toBe(true);
+      expect((localRows[0] as typeof qLocal | undefined)?.sourcePackId).toBe('starter-public-v1');
+    });
   });
 }
 
@@ -548,5 +585,67 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
     await v2.close();
     await v2.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v3 ao evoluir v2 para v3 preservando dados existentes', async () => {
+    const dbName = `guara_snap_v3_${Date.now()}`;
+    const v2 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 2,
+    });
+    await v2.put('subjects', makeSubject('snap-v2-subj', 'local'));
+    await v2.put('ai_provider_configs', {
+      id: 'prov-v2',
+      accountId: 'local',
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      revision: 1,
+      name: 'Ollama Local',
+      kind: 'ollama',
+      baseUrl: 'http://127.0.0.1:11434',
+      models: ['llama3.2'],
+      enabled: true,
+      hasSecret: false,
+      persistSecretOptIn: false,
+      timeoutMs: 30_000,
+    });
+    await v2.close();
+
+    const v3 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 3,
+    });
+    const migrations = await v3.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 3)).toBe(true);
+    expect(await v3.getById('subjects', 'local', 'snap-v2-subj')).not.toBeNull();
+    expect(await v3.getById('ai_provider_configs', 'local', 'prov-v2')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(3);
+    expect(snapshotName).toBe('guara_pre_migration_v3');
+    const snapshot = await readPreMigrationSnapshot(3, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(2);
+    expect(snapshot?.toVersion).toBe(3);
+    expect(snapshot?.tables.subjects).toHaveLength(1);
+    expect(snapshot?.tables.ai_provider_configs).toHaveLength(1);
+
+    await v3.put('questions', {
+      id: 'q-v3-1',
+      accountId: 'local',
+      createdAt: BASE_TIME,
+      updatedAt: BASE_TIME,
+      revision: 1,
+      canonicalKey: 'starter-public-v1:v3-check',
+      sourcePackId: 'starter-public-v1',
+      isRemovable: true,
+    });
+    expect(await v3.list('questions', { accountId: 'local' })).toHaveLength(1);
+
+    await v3.close();
+    await v3.deleteDatabase();
   });
 });
