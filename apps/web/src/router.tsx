@@ -64,6 +64,15 @@ const LazyOnboardingRoutineStepPage = lazy(
 const LazyOnboardingModeStepPage = lazy(
   () => import('./features/onboarding/OnboardingModeStepPage'),
 );
+const LazySyllabusMasterDetailPage = lazy(
+  () => import('./features/syllabus/SyllabusMasterDetailPage'),
+);
+const LazySubjectDetailPage = lazy(
+  () => import('./features/syllabus/SubjectDetailPage'),
+);
+const LazyTopicDetailPage = lazy(
+  () => import('./features/syllabus/TopicDetailPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -244,7 +253,30 @@ const appContentRoutes = ROUTES_CATALOG.filter(
   createRoute({
     getParentRoute: () => appLayoutRoute,
     path: route.path,
-    component: () => <RoutePlaceholder route={route} />,
+    component: () => {
+      if (route.path === '/edital') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazySyllabusMasterDetailPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/edital/materia/$id') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazySubjectDetailPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/edital/topico/$id') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyTopicDetailPage />
+          </Suspense>
+        );
+      }
+      return <RoutePlaceholder route={route} />;
+    },
   }),
 );
 

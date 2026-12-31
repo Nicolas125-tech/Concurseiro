@@ -171,3 +171,30 @@
 .guara-color-dot {
   display: inline-block;
 }
+
+.guara-edital-desktop-only {
+  display: none;
+}
+
+.guara-edital-mobile-only {
+  display: flex;
+}
+
+@media (min-width: 48.0625em) {
+  .guara-edital-desktop-only {
+    display: grid;
+  }
+
+  .guara-edital-mobile-only {
+    display: none;
+  }
+
+  .guara-edital-grid {
+    grid-template-columns: var(--edital-list-w) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.guara-checkbox {
+  border-radius: var(--radius-xs);
+}

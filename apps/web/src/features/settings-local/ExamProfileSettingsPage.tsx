@@ -34,13 +34,20 @@ import {
 } from '@guara/design-system';
 import { ExamProfileSettingsSchema } from '@guara/shared-schemas';
 import {
-  deleteExamProfile,
   listExamProfiles,
+  queryClient,
   saveExamProfile,
   setExamProfileArchived,
   storageAdapter,
 } from '../../lib/storage-client';
+import {
+  createSyllabusExamProfile,
+  deleteSyllabusExamProfile,
+  invalidateSyllabusQueries,
+} from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
+import { ExamFormDialog } from '../syllabus/ExamFormDialog';
+import type { UpsertExamProfileInput } from '@guara/core';
 
 export interface ExamProfileSettingsPageProps {
   readonly storage?: StoragePort;
@@ -91,6 +98,7 @@ export function ExamProfileSettingsPage({
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ExamProfileRecord | null>(null);
+  const [quickDialogOpen, setQuickDialogOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -148,6 +156,18 @@ export function ExamProfileSettingsPage({
   async function refreshList() {
     const rows = await listExamProfiles(storage, accountId);
     setExams(rows);
+    await invalidateSyllabusQueries(accountId, queryClient);
+  }
+
+  async function handleQuickCreate(input: UpsertExamProfileInput) {
+    setSaving(true);
+    try {
+      await createSyllabusExamProfile(input, storage, accountId);
+      await refreshList();
+      setStatusMessage('Concurso criado neste dispositivo.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -237,10 +257,11 @@ export function ExamProfileSettingsPage({
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      await deleteExamProfile(pendingDelete.id, storage, accountId);
+      const result = await deleteSyllabusExamProfile(pendingDelete.id, storage, accountId);
       if (editingId === pendingDelete.id) {
         cancelEdit();
       }
+      useUiStore.getState().setActiveExamProfileId(result.nextActiveExamProfileId);
       setPendingDelete(null);
       await refreshList();
       setStatusMessage('Concurso excluído deste dispositivo.');
@@ -264,13 +285,23 @@ export function ExamProfileSettingsPage({
           </p>
         </div>
 
-        <Link
-          to="/inicio-guiado/concurso"
-          className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
-        >
-          <RotateCcw className="size-3.5" aria-hidden="true" />
-          Refazer configuração inicial
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setQuickDialogOpen(true)}
+          >
+            Cadastro rápido
+          </Button>
+          <Link
+            to="/inicio-guiado/concurso"
+            className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
+          >
+            <RotateCcw className="size-3.5" aria-hidden="true" />
+            Refazer configuração inicial
+          </Link>
+        </div>
       </div>
 
       <form
@@ -529,6 +560,14 @@ export function ExamProfileSettingsPage({
           </ul>
         )}
       </section>
+
+      <ExamFormDialog
+        open={quickDialogOpen}
+        editingExam={null}
+        busy={saving}
+        onOpenChange={setQuickDialogOpen}
+        onSave={handleQuickCreate}
+      />
 
       <Dialog
         open={pendingDelete !== null}

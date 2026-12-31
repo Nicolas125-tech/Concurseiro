@@ -8,6 +8,7 @@ export interface ToastMessage {
 
 interface UiState {
   readonly activeAccountId: string;
+  readonly activeExamProfileId: string | null;
   readonly sidebarCollapsed: boolean;
   readonly mobileDrawerOpen: boolean;
   readonly quickModalOpen: boolean;
@@ -15,6 +16,7 @@ interface UiState {
   readonly activeTimerRunning: boolean;
   readonly syncError: string | null;
   readonly activeToastQueue: readonly ToastMessage[];
+  setActiveExamProfileId: (examProfileId: string | null) => void;
   setSidebarCollapsed: (collapsed: boolean) => void;
   toggleSidebar: () => void;
   setMobileDrawerOpen: (open: boolean) => void;
@@ -32,6 +34,7 @@ let toastSequence = 0;
 
 export const useUiStore = create<UiState>((set) => ({
   activeAccountId: 'local',
+  activeExamProfileId: null,
   sidebarCollapsed: false,
   mobileDrawerOpen: false,
   quickModalOpen: false,
@@ -40,6 +43,7 @@ export const useUiStore = create<UiState>((set) => ({
   syncError: null,
   activeToastQueue: [],
 
+  setActiveExamProfileId: (activeExamProfileId) => set({ activeExamProfileId }),
   setSidebarCollapsed: (collapsed) => set({ sidebarCollapsed: collapsed }),
   toggleSidebar: () => set((state) => ({ sidebarCollapsed: !state.sidebarCollapsed })),
   setMobileDrawerOpen: (open) => set({ mobileDrawerOpen: open }),
@@ -68,6 +72,7 @@ export const useUiStore = create<UiState>((set) => ({
   resetForAccount: (accountId) =>
     set({
       activeAccountId: accountId,
+      activeExamProfileId: null,
       mobileDrawerOpen: false,
       quickModalOpen: false,
       activityPopoverOpen: false,

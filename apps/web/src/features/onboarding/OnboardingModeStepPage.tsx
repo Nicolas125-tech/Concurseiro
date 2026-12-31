@@ -5,7 +5,8 @@ import { findStarterTemplateById } from '@guara/core';
 import type { StoragePort } from '@guara/core/ports';
 import { Button, buttonVariants, cn } from '@guara/design-system';
 import { completeOnboarding, skipOnboarding } from '../../lib/onboarding-client';
-import { storageAdapter } from '../../lib/storage-client';
+import { queryClient, storageAdapter } from '../../lib/storage-client';
+import { invalidateSyllabusQueries } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
 import { OnboardingShell } from './OnboardingShell';
 import { useOnboardingDraft } from './useOnboardingDraft';
@@ -59,11 +60,13 @@ export function OnboardingModeStepPage({
     setErrorMessage(null);
     setBusyMode(preferredMode);
     try {
-      await completeOnboarding(draft, {
+      const result = await completeOnboarding(draft, {
         storage,
         accountId,
         preferredMode,
       });
+      useUiStore.getState().setActiveExamProfileId(result.examProfileId);
+      await invalidateSyllabusQueries(accountId, queryClient);
       resetDraft();
       await navigate({
         to: preferredMode === 'ai' ? '/config/ia' : '/hoje',
