@@ -8,6 +8,11 @@ import {
 } from '@tanstack/react-router';
 import { Suspense, lazy, useEffect } from 'react';
 import { GuaraLogo } from '@guara/design-system';
+import {
+  NotFoundPage,
+  RouteErrorFallback,
+  SettingsNotFoundPage,
+} from './features/placeholders/NotFoundPage';
 import { RoutePlaceholder } from './features/placeholders/RoutePlaceholder';
 import {
   ROUTES_CATALOG,
@@ -17,13 +22,17 @@ import {
   type SettingsCategoryMeta,
 } from './lib/routes-catalog';
 import { getLocalModeAccepted, storageAdapter } from './lib/storage-client';
-import { readInitialTheme } from './lib/theme-utils';
 import { AppShell } from './shell/AppShell';
+import { useAppearanceStore } from './stores/appearance.store';
+import { useUiStore } from './stores/ui.store';
 
 const LazyWelcomeAccessPage = lazy(() => import('./features/access/WelcomeAccessPage'));
 const LazySettingsLayout = lazy(() => import('./features/settings/SettingsLayout'));
 const LazySettingsCategoryPage = lazy(
   () => import('./features/placeholders/SettingsCategoryPage'),
+);
+const LazyAppearanceSettingsPage = lazy(
+  () => import('./features/settings-appearance/AppearanceSettingsPage'),
 );
 
 function RouteLoadingFallback() {
@@ -39,8 +48,27 @@ function RouteLoadingFallback() {
 }
 
 function RootLayout() {
+  const accountId = useUiStore((state) => state.activeAccountId);
+
   useEffect(() => {
-    document.documentElement.dataset.theme = readInitialTheme();
+    void useAppearanceStore.getState().hydrateFromStorage(accountId);
+  }, [accountId]);
+
+  useEffect(() => {
+    if (typeof globalThis.matchMedia !== 'function') {
+      return;
+    }
+    const colorQuery = globalThis.matchMedia('(prefers-color-scheme: dark)');
+    const motionQuery = globalThis.matchMedia('(prefers-reduced-motion: reduce)');
+    const handleChange = () => {
+      useAppearanceStore.getState().syncSystemPreferences();
+    };
+    colorQuery.addEventListener('change', handleChange);
+    motionQuery.addEventListener('change', handleChange);
+    return () => {
+      colorQuery.removeEventListener('change', handleChange);
+      motionQuery.removeEventListener('change', handleChange);
+    };
   }, []);
 
   return <Outlet />;
@@ -92,6 +120,7 @@ function StandalonePlaceholder({ route }: { readonly route: RouteMeta }) {
 
 const rootRoute = createRootRoute({
   component: RootLayout,
+  errorComponent: RouteErrorFallback,
 });
 
 const indexRoute = createRoute({
@@ -163,6 +192,7 @@ const zenAliasRoutes = ZEN_ALIAS_REDIRECTS.map((alias) =>
 const settingsRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/config',
+  notFoundComponent: SettingsNotFoundPage,
   component: () => (
     <Suspense fallback={<RouteLoadingFallback />}>
       <LazySettingsLayout />
@@ -184,7 +214,11 @@ const settingsCategoryRoutes = SETTINGS_CATEGORIES.map((category: SettingsCatego
     path: category.path.replace('/config/', ''),
     component: () => (
       <Suspense fallback={<RouteLoadingFallback />}>
-        <LazySettingsCategoryPage category={category} />
+        {category.id === 'C-05' ? (
+          <LazyAppearanceSettingsPage />
+        ) : (
+          <LazySettingsCategoryPage category={category} />
+        )}
       </Suspense>
     ),
   }),
@@ -203,4 +237,5 @@ const routeTree = rootRoute.addChildren([
 
 export const router = createRouter({
   routeTree,
+  defaultNotFoundComponent: NotFoundPage,
 });
