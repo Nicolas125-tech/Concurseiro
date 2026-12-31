@@ -1,8 +1,7 @@
 import { z } from 'zod';
+import { isoTimestampSchema, uuidSchema } from './primitives';
 
-export const uuidSchema = z.uuid();
-
-export const isoTimestampSchema = z.iso.datetime({ offset: true });
+export { isoTimestampSchema, uuidSchema };
 
 export const apiErrorEnvelopeSchema = z.object({
   error: z.object({
@@ -25,3 +24,5 @@ export const entityRecordSchema = z.object({
 });
 
 export type EntityRecordDto = z.infer<typeof entityRecordSchema>;
+export * from './profile-settings.schema';
+export * from './backup.schema';

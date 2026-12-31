@@ -5,3 +5,11 @@ export {
   type QuickLogResult,
 } from './quick-log/parse-quick-log';
 export * from './theme/index';
+export * from './settings/local-settings.types';
+export * from './backup/index';
+export {
+  WIPE_CONFIRMATION_WORD,
+  wipeLocalDataUseCase,
+  type WipeLocalDataInput,
+  type WipeLocalDataResult,
+} from './account/wipe-local-data.use-case';

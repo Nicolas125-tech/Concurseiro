@@ -25,7 +25,7 @@ import {
   storageAdapter,
 } from '../lib/storage-client';
 
-const LEGACY_THEME_STORAGE_KEY = 'guara_visual_theme';
+export const LEGACY_THEME_STORAGE_KEY = 'guara_visual_theme';
 
 function detectSystemPrefersDark(): boolean {
   try {
@@ -126,6 +126,7 @@ interface AppearanceState {
   toggleResolvedTheme: () => void;
   setColorOverride: (role: ThemeColorRole, rawValue: string) => ColorOverrideResult;
   restoreDefaults: () => void;
+  resetAfterWipe: () => void;
 }
 
 const initialSystemDark = detectSystemPrefersDark();
@@ -246,6 +247,29 @@ export const useAppearanceStore = create<AppearanceState>((set, get) => ({
       { presetId: next.presetId, customColors: next.customColors },
       { suppressTransitions: true },
     );
+  },
+
+  resetAfterWipe: () => {
+    try {
+      globalThis.localStorage?.removeItem(APPEARANCE_STORAGE_KEY);
+      globalThis.localStorage?.removeItem(LEGACY_THEME_STORAGE_KEY);
+    } catch {
+      // Cache visual opcional indisponível.
+    }
+    const systemPrefersDark = detectSystemPrefersDark();
+    const systemPrefersReducedMotion = detectSystemPrefersReducedMotion();
+    const defaults: AppearancePreferences = {
+      ...DEFAULT_APPEARANCE_PREFERENCES,
+      customColors: {},
+    };
+    const resolvedTheme = resolveThemeMode(defaults.themeMode, systemPrefersDark);
+    applyAppearanceToEnvironment(defaults, resolvedTheme, systemPrefersReducedMotion, true);
+    set({
+      preferences: defaults,
+      resolvedTheme,
+      systemPrefersDark,
+      systemPrefersReducedMotion,
+    });
   },
 }));
 

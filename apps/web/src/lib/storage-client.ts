@@ -1,12 +1,30 @@
 import { QueryClient } from '@tanstack/react-query';
 import { DexieIndexedDbAdapter } from '@guara/adapters-storage';
-import type { QuickLogParsed } from '@guara/core';
+import {
+  APPEARANCE_STORAGE_KEY,
+  exportBackupEnvelope,
+  exportStudyHistoryCsv,
+  resolveDefaultTimezone,
+  wipeLocalDataUseCase,
+  type AppearancePreferences,
+  type BackupImportPreview,
+  type BackupSessionLogRecord,
+  type BackupXpEventRecord,
+  type ExamProfileRecord,
+  type GuaraBackupData,
+  type GuaraBackupEnvelope,
+  type QuickLogParsed,
+  type UserProfileLocal,
+  type WipeLocalDataResult,
+} from '@guara/core';
 import type { EntityRecord, OutboxEntry, StoragePort } from '@guara/core/ports';
 import { useUiStore } from '../stores/ui.store';
 
 export const DEFAULT_LOCAL_ACCOUNT_ID = 'local';
 export const LOCAL_MODE_SETTING_KEY = 'local_mode_accepted';
 export const ACTIVE_EXAM_SETTING_KEY = 'active_exam_profile';
+export const USER_PROFILE_SETTING_KEY = 'user_profile_local';
+export const LEGACY_THEME_STORAGE_KEY = 'guara_visual_theme';
 
 export interface ExamOption {
   readonly id: string;
@@ -24,20 +42,9 @@ export interface AppSettingRecord extends EntityRecord {
   readonly value: string;
 }
 
-export interface SessionLogRecord extends EntityRecord {
-  readonly startedAt: string;
-  readonly idempotencyKey: string;
-  readonly totalQuestions: number;
-  readonly correctQuestions: number;
-  readonly subjectQuery: string;
-  readonly board?: string;
-}
+export type SessionLogRecord = BackupSessionLogRecord;
 
-export interface XpEventRecord extends EntityRecord {
-  readonly idempotencyKey: string;
-  readonly points: number;
-  readonly reason: string;
-}
+export type XpEventRecord = BackupXpEventRecord;
 
 export interface ActivityRecord extends EntityRecord {
   readonly title: string;
@@ -110,12 +117,262 @@ export async function setLocalModeAccepted(
   await setAppSetting(storage, accountId, LOCAL_MODE_SETTING_KEY, accepted ? 'true' : 'false');
 }
 
+export async function getUserProfile(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<UserProfileLocal | null> {
+  const raw = await getAppSetting(storage, accountId, USER_PROFILE_SETTING_KEY);
+  if (!raw) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<UserProfileLocal>;
+    if (typeof parsed.displayName !== 'string' || typeof parsed.timezone !== 'string') {
+      return null;
+    }
+    return {
+      displayName: parsed.displayName,
+      timezone: parsed.timezone || resolveDefaultTimezone(),
+      updatedAt:
+        typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function saveUserProfile(
+  input: { readonly displayName: string; readonly timezone: string },
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<UserProfileLocal> {
+  const profile: UserProfileLocal = {
+    displayName: input.displayName.trim(),
+    timezone: input.timezone.trim() || resolveDefaultTimezone(),
+    updatedAt: new Date().toISOString(),
+  };
+  await setAppSetting(storage, accountId, USER_PROFILE_SETTING_KEY, JSON.stringify(profile));
+  return profile;
+}
+
+export async function listExamProfiles(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly ExamProfileRecord[]> {
+  const rows = await storage.list<ExamProfileRecord>('exam_profiles', { accountId });
+  return [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export interface SaveExamProfileInput {
+  readonly id?: string;
+  readonly name: string;
+  readonly category: string;
+  readonly questionFormat: ExamProfileRecord['questionFormat'];
+  readonly targetExam: string;
+  readonly level: ExamProfileRecord['level'];
+  readonly aiGuidelines: string;
+  readonly radarArea: string;
+  readonly radarKeywords: readonly string[];
+  readonly board?: string;
+  readonly examDate?: string | null;
+  readonly status?: ExamProfileRecord['status'];
+}
+
+export async function saveExamProfile(
+  input: SaveExamProfileInput,
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<ExamProfileRecord> {
+  const now = new Date().toISOString();
+  const existing = input.id
+    ? await storage.getById<ExamProfileRecord>('exam_profiles', accountId, input.id)
+    : null;
+
+  const trimmedBoard = input.board?.trim();
+  const record: ExamProfileRecord = {
+    id: existing?.id ?? input.id ?? createUuid(),
+    accountId,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+    revision: (existing?.revision ?? 0) + 1,
+    name: input.name.trim(),
+    category: input.category.trim(),
+    questionFormat: input.questionFormat,
+    targetExam: input.targetExam.trim(),
+    level: input.level,
+    aiGuidelines: input.aiGuidelines.trim(),
+    radarArea: input.radarArea.trim(),
+    radarKeywords: input.radarKeywords.map((kw) => kw.trim()).filter((kw) => kw.length > 0),
+    ...(trimmedBoard ? { board: trimmedBoard } : {}),
+    ...(input.examDate !== undefined ? { examDate: input.examDate } : {}),
+    status: input.status ?? existing?.status ?? 'active',
+  };
+
+  return storage.put('exam_profiles', record);
+}
+
+export async function setExamProfileArchived(
+  id: string,
+  archived: boolean,
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<ExamProfileRecord | null> {
+  const existing = await storage.getById<ExamProfileRecord>('exam_profiles', accountId, id);
+  if (!existing) {
+    return null;
+  }
+  const now = new Date().toISOString();
+  const updated: ExamProfileRecord = {
+    ...existing,
+    status: archived ? 'archived' : 'active',
+    updatedAt: now,
+    revision: existing.revision + 1,
+  };
+  return storage.put('exam_profiles', updated);
+}
+
+export async function deleteExamProfile(
+  id: string,
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<void> {
+  await storage.softDelete('exam_profiles', accountId, id, new Date().toISOString());
+}
+
+export async function listSessionLogs(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly BackupSessionLogRecord[]> {
+  const rows = await storage.list<BackupSessionLogRecord>('session_logs', { accountId });
+  return [...rows].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+}
+
+export async function listXpEvents(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly BackupXpEventRecord[]> {
+  return storage.list<BackupXpEventRecord>('xp_events', { accountId });
+}
+
 export async function listActivities(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
 ): Promise<readonly ActivityRecord[]> {
   const rows = await storage.list<ActivityRecord>('activities', { accountId });
   return [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function collectBackupSnapshot(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+  appearance?: AppearancePreferences,
+): Promise<GuaraBackupData> {
+  const [profile, examProfiles, sessionLogs, xpEvents] = await Promise.all([
+    getUserProfile(storage, accountId),
+    listExamProfiles(storage, accountId),
+    listSessionLogs(storage, accountId),
+    listXpEvents(storage, accountId),
+  ]);
+
+  return {
+    profile,
+    examProfiles,
+    sessionLogs,
+    xpEvents,
+    ...(appearance ? { appearance } : {}),
+  };
+}
+
+export async function createLocalBackupEnvelope(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+  appearance?: AppearancePreferences,
+): Promise<GuaraBackupEnvelope> {
+  const data = await collectBackupSnapshot(storage, accountId, appearance);
+  return exportBackupEnvelope({ data });
+}
+
+export async function applyBackupImport(
+  preview: BackupImportPreview,
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+  applyAppearanceFn?: (appearance: AppearancePreferences) => void,
+): Promise<void> {
+  if (preview.envelope.data.profile) {
+    await saveUserProfile(
+      {
+        displayName: preview.envelope.data.profile.displayName,
+        timezone: preview.envelope.data.profile.timezone,
+      },
+      storage,
+      accountId,
+    );
+  }
+
+  if (preview.newRecords.examProfiles.length > 0) {
+    const scopedExams = preview.newRecords.examProfiles.map((exam) => ({
+      ...exam,
+      accountId,
+    }));
+    await storage.putMany('exam_profiles', scopedExams);
+  }
+
+  if (preview.newRecords.sessionLogs.length > 0) {
+    const scopedSessions = preview.newRecords.sessionLogs.map((session) => ({
+      ...session,
+      accountId,
+    }));
+    await storage.putMany('session_logs', scopedSessions);
+  }
+
+  if (preview.newRecords.xpEvents.length > 0) {
+    const scopedXp = preview.newRecords.xpEvents.map((xp) => ({
+      ...xp,
+      accountId,
+    }));
+    await storage.putMany('xp_events', scopedXp);
+  }
+
+  if (preview.envelope.data.appearance && applyAppearanceFn) {
+    applyAppearanceFn(preview.envelope.data.appearance);
+  }
+}
+
+export async function buildStudyHistoryCsv(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<{ readonly csv: string; readonly count: number }> {
+  const sessionLogs = await listSessionLogs(storage, accountId);
+  return {
+    csv: exportStudyHistoryCsv(sessionLogs),
+    count: sessionLogs.length,
+  };
+}
+
+export function triggerBrowserDownload(
+  filename: string,
+  content: string,
+  mimeType: string,
+): void {
+  if (typeof globalThis.Blob !== 'function' || typeof globalThis.URL?.createObjectURL !== 'function') {
+    return;
+  }
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  URL.revokeObjectURL(url);
+}
+
+export function buildDatedFilename(prefix: string, extension: string): string {
+  const day = new Date().toISOString().slice(0, 10);
+  return `${prefix}-${day}.${extension}`;
 }
 
 export interface QuickLogSavedSummary {
@@ -222,4 +479,34 @@ export function resetClientCaches(
   for (const listener of accountResetListeners) {
     listener(accountId);
   }
+}
+
+export async function wipeAllLocalData(
+  confirmationText: string,
+  options: {
+    readonly storage?: StoragePort;
+    readonly accountId?: string;
+    readonly resetAppearance?: () => void;
+    readonly targetQueryClient?: QueryClient;
+  } = {},
+): Promise<WipeLocalDataResult> {
+  const storage = options.storage ?? storageAdapter;
+  const accountId = options.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID;
+  return wipeLocalDataUseCase({
+    confirmationText,
+    accountId,
+    storage,
+    clearVisualCaches: () => {
+      try {
+        globalThis.localStorage?.removeItem(APPEARANCE_STORAGE_KEY);
+        globalThis.localStorage?.removeItem(LEGACY_THEME_STORAGE_KEY);
+      } catch {
+        // Cache visual opcional indisponível.
+      }
+      options.resetAppearance?.();
+    },
+    resetClientState: () => {
+      resetClientCaches(accountId, options.targetQueryClient ?? queryClient);
+    },
+  });
 }
