@@ -4,3 +4,4 @@ export {
   type QuickLogParsed,
   type QuickLogResult,
 } from './quick-log/parse-quick-log';
+export * from './theme/index';
