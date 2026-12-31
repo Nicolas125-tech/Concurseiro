@@ -1229,9 +1229,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 30, snapshot_db["version"]
+                assert snapshot_db["version"] == 40, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3], migration_versions
+                assert migration_versions == [1, 2, 3, 4], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1531,6 +1531,295 @@ def run_suite() -> dict[str, Any]:
                     "corruptRecordsPersisted": err_db_counts,
                 }
                 ctx_nic57_err.close()
+
+                # NIC-58: Fluxo feliz multi-concurso, tópicos compartilhados e Master-Detail (T-33..T-35)
+                ctx_nic58 = browser.new_context(viewport={"width": 1280, "height": 800})
+                page = ctx_nic58.new_page()
+                attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                enter_local_mode(page, base_url)
+                page.goto(f"{base_url}/edital", wait_until="networkidle")
+                page.get_by_role("heading", name="Edital").wait_for()
+                assert_no_forbidden_copy(page, forbidden_patterns, "t33_empty")
+
+                # Cria concurso TRF
+                page.get_by_role("button", name="Criar primeiro concurso").click()
+                page.get_by_label("Nome do concurso").fill("TRF")
+                page.get_by_label("Banca (opcional)").fill("FCC")
+                page.get_by_label("Data da prova (opcional)").fill("2027-06-15")
+                page.get_by_label("Nota de corte (0 a 100)").fill("75")
+                page.get_by_role("button", name="Salvar concurso").click()
+                page.get_by_role("button", name="Novo concurso").wait_for()
+
+                # Cria concurso TSE
+                page.get_by_role("button", name="Novo concurso").click()
+                page.get_by_label("Nome do concurso").fill("TSE")
+                page.get_by_label("Banca (opcional)").fill("Cebraspe")
+                page.get_by_label("Nota de corte (0 a 100)").fill("72")
+                page.get_by_role("button", name="Cebraspe (Certo/Errado)").click()
+                page.get_by_role("button", name="Salvar concurso").click()
+                page.wait_for_timeout(150)
+
+                exam_selector = page.get_by_label("Selecionar concurso ativo")
+                options_data = exam_selector.evaluate(
+                    "el => Array.from(el.options).map(o => ({ value: o.value, label: o.text }))"
+                )
+                trf_id = next(o["value"] for o in options_data if o["label"] == "TRF")
+                tse_id = next(o["value"] for o in options_data if o["label"] == "TSE")
+
+                # Adiciona tópico em TRF (peso Alta)
+                exam_selector.select_option(trf_id)
+                page.wait_for_timeout(100)
+                page.get_by_role("button", name="Novo tópico").click()
+                dlg = page.get_by_role("dialog")
+                dlg.get_by_label("Matéria", exact=True).fill("Direito Administrativo")
+                dlg.get_by_label("Nome do tópico", exact=True).fill("Atos Administrativos")
+                dlg.get_by_role("button", name="Alta", exact=True).click()
+                dlg.get_by_role("button", name="Salvar tópico").click()
+                page.get_by_test_id("edital-master-detail").wait_for()
+
+                # Adiciona mesmo tópico em TSE (peso Baixa)
+                exam_selector.select_option(tse_id)
+                page.wait_for_timeout(100)
+                page.get_by_role("button", name="Novo tópico").click()
+                dlg = page.get_by_role("dialog")
+                dlg.get_by_label("Matéria", exact=True).fill("Direito Administrativo")
+                dlg.get_by_label("Nome do tópico", exact=True).fill("Atos Administrativos")
+                dlg.get_by_role("button", name="Baixa", exact=True).click()
+                dlg.get_by_role("button", name="Salvar tópico").click()
+                page.get_by_text("Compartilhado com 2 concursos").first.wait_for()
+
+                # Alterna para TRF, marca Teoria e Questões -> 40%
+                exam_selector.select_option(trf_id)
+                page.wait_for_timeout(100)
+                page.get_by_text("Compartilhado com 2 concursos").first.wait_for()
+                page.get_by_label("Teoria — Atos Administrativos").check()
+                page.get_by_label("Questões — Atos Administrativos").check()
+                page.wait_for_function(
+                    "() => document.querySelector('[data-testid=\"subject-detail-panel\"]')?.textContent?.includes('40%')"
+                )
+                assert_no_forbidden_copy(page, forbidden_patterns, "t33_trf_40")
+
+                # Desktop 1280x800: 2 colunas visíveis, zero caixas aninhadas e 0px overflow
+                desktop_metrics = page.evaluate(
+                    """() => {
+                      const grid = document.querySelector('[data-testid="edital-master-detail"]');
+                      const cols = grid ? getComputedStyle(grid).gridTemplateColumns.trim().split(/\\s+/).length : 0;
+                      const nestedBoxes = grid ? grid.querySelectorAll('li [data-slot="card"], li article').length : -1;
+                      return {
+                        columns: cols,
+                        nestedBoxes,
+                        overflowPx: Math.max(0, document.documentElement.scrollWidth - window.innerWidth),
+                      };
+                    }"""
+                )
+                assert desktop_metrics["columns"] == 2, desktop_metrics
+                assert desktop_metrics["nestedBoxes"] == 0, desktop_metrics
+                assert desktop_metrics["overflowPx"] == 0, desktop_metrics
+
+                # Alterna na Sidebar para TSE -> confirma 40% sincronizado e peso Baixa preservado
+                exam_selector.select_option(tse_id)
+                page.wait_for_function(
+                    "() => document.querySelector('[data-testid=\"subject-detail-panel\"]')?.textContent?.includes('40%')"
+                )
+                tse_weight_value = page.get_by_label("Peso de Atos Administrativos").input_value()
+                assert tse_weight_value == "low", tse_weight_value
+
+                # Abre T-35 em TSE, desacopla e marca Rev. 1 -> TSE = 60%
+                page.get_by_role("link", name="Atos Administrativos").click()
+                page.wait_for_url("**/edital/topico/**")
+                page.get_by_test_id("topic-detail-progress").wait_for()
+                assert page.get_by_test_id("topic-detail-progress").inner_text().strip() == "40%"
+                page.get_by_role("button", name="Desacoplar tópico neste concurso").click()
+                page.get_by_text("Desacoplado").first.wait_for()
+                page.get_by_label("Rev. 1 — Atos Administrativos").check()
+                page.wait_for_function(
+                    "() => document.querySelector('[data-testid=\"topic-detail-progress\"]')?.textContent?.trim() === '60%'"
+                )
+                assert_no_forbidden_copy(page, forbidden_patterns, "t35_tse_60")
+
+                # Volta para /edital e confirma TRF = 40% e peso Alta preservados
+                page.goto(f"{base_url}/edital", wait_until="networkidle")
+                exam_selector = page.get_by_label("Selecionar concurso ativo")
+                exam_selector.select_option(trf_id)
+                page.wait_for_function(
+                    "() => document.querySelector('[data-testid=\"subject-detail-panel\"]')?.textContent?.includes('40%')"
+                )
+                trf_weight_value = page.get_by_label("Peso de Atos Administrativos").input_value()
+                assert trf_weight_value == "high", trf_weight_value
+                trf_rev1_checked = page.get_by_label("Rev. 1 — Atos Administrativos").is_checked()
+                assert trf_rev1_checked is False
+
+                # Mobile 360x800 e 320x800: T-33 -> T-34 -> T-35 com 0px overflow
+                mobile_overflow: dict[str, int] = {}
+                for vp_width, vp_label in ((360, "360x800"), (320, "320x800")):
+                    page.set_viewport_size({"width": vp_width, "height": 800})
+                    page.goto(f"{base_url}/edital", wait_until="networkidle")
+                    page.get_by_test_id("edital-mobile-subjects").wait_for()
+                    ov_t33 = page.evaluate(
+                        "() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)"
+                    )
+                    assert ov_t33 == 0, f"T-33 overflow {vp_label}: {ov_t33}"
+                    page.get_by_test_id("edital-mobile-subjects").get_by_role("link", name=re.compile("Direito Administrativo")).click()
+                    page.wait_for_url("**/edital/materia/**")
+                    page.get_by_role("link", name="Voltar para Edital").wait_for()
+                    ov_t34 = page.evaluate(
+                        "() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)"
+                    )
+                    assert ov_t34 == 0, f"T-34 overflow {vp_label}: {ov_t34}"
+                    page.get_by_role("link", name="Atos Administrativos").click()
+                    page.wait_for_url("**/edital/topico/**")
+                    page.get_by_test_id("topic-detail-progress").wait_for()
+                    ov_t35 = page.evaluate(
+                        "() => Math.max(0, document.documentElement.scrollWidth - window.innerWidth)"
+                    )
+                    assert ov_t35 == 0, f"T-35 overflow {vp_label}: {ov_t35}"
+                    mobile_overflow[vp_label] = max(ov_t33, ov_t34, ov_t35)
+
+                results["scenarios"]["nic58_happy_master_detail"] = {
+                    "status": "PASS",
+                    "desktopMetrics": desktop_metrics,
+                    "mobileOverflowPx": mobile_overflow,
+                    "syncedTseAfterTrf": "40%",
+                    "decoupledTseAfterRev1": "60%",
+                    "preservedTrfAfterDecouple": "40%",
+                }
+                ctx_nic58.close()
+
+                # NIC-58: Matriz de erros de UI + rotas inexistentes
+                ctx_nic58_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                page = ctx_nic58_err.new_page()
+                attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                enter_local_mode(page, base_url)
+                page.goto(f"{base_url}/edital", wait_until="networkidle")
+                page.get_by_role("heading", name="Edital").wait_for()
+
+                exam_errors: dict[str, str] = {}
+                page.get_by_role("button", name="Criar primeiro concurso").click()
+                for case_name, e_name, e_date, e_cutoff in (
+                    ("empty_name", "", "", ""),
+                    ("whitespace_name", "   ", "", ""),
+                    ("name_over_120", "A" * 121, "", ""),
+                    ("invalid_date", "TRF", "2027-02-31", ""),
+                    ("cutoff_neg_1", "TRF", "", "-1"),
+                    ("cutoff_101", "TRF", "", "101"),
+                ):
+                    page.get_by_label("Nome do concurso").fill(e_name)
+                    page.get_by_label("Data da prova (opcional)").fill(e_date)
+                    page.get_by_label("Nota de corte (0 a 100)").fill(e_cutoff)
+                    page.get_by_role("button", name="Salvar concurso").click()
+                    assert page.locator('[role="alert"]').count() == 1, case_name
+                    exam_errors[case_name] = "PASS"
+
+                # Salva concurso válido para testar duplicidade e erros de matéria/tópico
+                page.get_by_label("Nome do concurso").fill("TRF")
+                page.get_by_label("Data da prova (opcional)").fill("2027-06-15")
+                page.get_by_label("Nota de corte (0 a 100)").fill("75")
+                page.get_by_role("button", name="Salvar concurso").click()
+                page.get_by_role("button", name="Novo concurso").wait_for()
+
+                page.get_by_role("button", name="Novo concurso").click()
+                page.get_by_label("Nome do concurso").fill("trf")
+                page.get_by_role("button", name="Salvar concurso").click()
+                page.locator('[role="alert"]').first.wait_for()
+                assert page.locator('[role="alert"]').count() == 1, "duplicate_exam"
+                exam_errors["duplicate_exam"] = "PASS"
+                page.get_by_role("button", name="Cancelar").click()
+
+                # Matéria inválida e duplicidade
+                subject_errors: dict[str, str] = {}
+                page.get_by_role("button", name="Nova matéria").click()
+                for case_name, s_name in (("empty_subject", ""), ("subject_over_120", "M" * 121)):
+                    page.get_by_label("Nome da matéria").fill(s_name)
+                    page.get_by_role("button", name="Salvar matéria").click()
+                    page.locator('[role="alert"]').first.wait_for()
+                    assert page.locator('[role="alert"]').count() == 1, case_name
+                    subject_errors[case_name] = "PASS"
+                page.get_by_label("Nome da matéria").fill("Direito Administrativo")
+                page.get_by_role("button", name="Salvar matéria").click()
+                page.get_by_test_id("edital-master-detail").wait_for()
+
+                page.get_by_role("button", name="Nova matéria").click()
+                page.get_by_label("Nome da matéria").fill("direito administrativo")
+                page.get_by_role("button", name="Salvar matéria").click()
+                page.locator('[role="alert"]').first.wait_for()
+                assert page.locator('[role="alert"]').count() == 1, "duplicate_subject"
+                subject_errors["duplicate_subject"] = "PASS"
+                page.get_by_role("button", name="Cancelar").click()
+
+                # Tópico inválido e duplicidade
+                topic_errors: dict[str, str] = {}
+                page.get_by_role("button", name="Novo tópico").click()
+                dlg = page.get_by_role("dialog")
+                for case_name, t_subj, t_name in (
+                    ("empty_topic_subject", "", "Atos"),
+                    ("empty_topic_name", "Direito Administrativo", ""),
+                    ("topic_over_120", "Direito Administrativo", "T" * 121),
+                ):
+                    dlg.get_by_label("Matéria", exact=True).fill(t_subj)
+                    dlg.get_by_label("Nome do tópico", exact=True).fill(t_name)
+                    dlg.get_by_role("button", name="Salvar tópico").click()
+                    page.locator('[role="alert"]').first.wait_for()
+                    assert page.locator('[role="alert"]').count() == 1, case_name
+                    topic_errors[case_name] = "PASS"
+                dlg.get_by_label("Matéria", exact=True).fill("Direito Administrativo")
+                dlg.get_by_label("Nome do tópico", exact=True).fill("Atos Administrativos")
+                dlg.get_by_role("button", name="Salvar tópico").click()
+                page.get_by_role("link", name="Atos Administrativos").wait_for()
+
+                page.get_by_role("button", name="Novo tópico").click()
+                dlg = page.get_by_role("dialog")
+                dlg.get_by_label("Matéria", exact=True).fill("Direito Administrativo")
+                dlg.get_by_label("Nome do tópico", exact=True).fill("atos administrativos")
+                dlg.get_by_role("button", name="Salvar tópico").click()
+                page.locator('[role="alert"]').first.wait_for()
+                assert page.locator('[role="alert"]').count() == 1, "duplicate_topic"
+                topic_errors["duplicate_topic"] = "PASS"
+                dlg.get_by_role("button", name="Cancelar").click()
+
+                nic58_db_counts = page.evaluate(
+                    """() => new Promise((resolve, reject) => {
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const names = ['exam_profiles', 'subjects', 'topics', 'exam_topic_links'];
+                        const tx = db.transaction(names, 'readonly');
+                        const out = { version: db.version };
+                        let pending = names.length;
+                        for (const name of names) {
+                          const all = tx.objectStore(name).getAll();
+                          all.onsuccess = () => {
+                            out[name] = all.result.length;
+                            pending -= 1;
+                            if (pending === 0) { db.close(); resolve(out); }
+                          };
+                        }
+                      };
+                    })"""
+                )
+                assert nic58_db_counts["version"] == 40, nic58_db_counts
+                assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
+                assert nic58_db_counts["subjects"] == 1, nic58_db_counts
+                assert nic58_db_counts["topics"] == 1, nic58_db_counts
+                assert nic58_db_counts["exam_topic_links"] == 1, nic58_db_counts
+
+                # Rotas inexistentes T-34 e T-35
+                page.goto(f"{base_url}/edital/materia/inexistente", wait_until="networkidle")
+                page.get_by_role("heading", name="Matéria não encontrada").wait_for()
+                assert_no_forbidden_copy(page, forbidden_patterns, "t34_not_found")
+                page.goto(f"{base_url}/edital/topico/inexistente", wait_until="networkidle")
+                page.get_by_role("heading", name="Tópico não encontrado").wait_for()
+                assert_no_forbidden_copy(page, forbidden_patterns, "t35_not_found")
+
+                results["scenarios"]["nic58_error_matrix"] = {
+                    "status": "PASS",
+                    "examErrors": exam_errors,
+                    "subjectErrors": subject_errors,
+                    "topicErrors": topic_errors,
+                    "dbCounts": nic58_db_counts,
+                    "notFoundRoutes": {"t34": "PASS", "t35": "PASS"},
+                }
+                ctx_nic58_err.close()
             finally:
                 browser.close()
     finally:
