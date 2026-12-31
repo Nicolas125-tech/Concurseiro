@@ -24,11 +24,7 @@ import {
   setAppSetting,
   storageAdapter,
 } from '../lib/storage-client';
-import {
-  applyThemeWithSuppression,
-  readInitialTheme,
-  type ThemeMode,
-} from '../lib/theme-utils';
+import { useAppearanceStore } from '../stores/appearance.store';
 import { useUiStore } from '../stores/ui.store';
 import { ActivityPopover } from './ActivityPopover';
 
@@ -69,7 +65,8 @@ export function Sidebar() {
   const activeTimerRunning = useUiStore((state) => state.activeTimerRunning);
   const accountId = useUiStore((state) => state.activeAccountId);
 
-  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const theme = useAppearanceStore((state) => state.resolvedTheme);
+  const toggleTheme = useAppearanceStore((state) => state.toggleResolvedTheme);
   const [selectedExam, setSelectedExam] = useState<string>('geral');
 
   useEffect(() => {
@@ -85,9 +82,7 @@ export function Sidebar() {
   }, [accountId]);
 
   function handleThemeToggle() {
-    const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    applyThemeWithSuppression(next);
+    toggleTheme();
   }
 
   function handleExamChange(nextExamId: string) {

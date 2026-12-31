@@ -151,3 +151,15 @@
   border: var(--border-thin) solid var(--border);
   border-radius: var(--radius-sm);
 }
+
+.guara-range-input {
+  accent-color: var(--accent);
+}
+
+.guara-color-picker {
+  border-radius: var(--radius-md);
+}
+
+.guara-color-dot {
+  display: inline-block;
+}

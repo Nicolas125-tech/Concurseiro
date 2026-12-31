@@ -4,7 +4,10 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { queryClient } from './lib/storage-client';
 import { router } from './router';
+import { useAppearanceStore } from './stores/appearance.store';
 import './styles.css';
+
+useAppearanceStore.getState().hydrateFromBoot();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {

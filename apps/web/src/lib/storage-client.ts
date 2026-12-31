@@ -203,10 +203,23 @@ export async function recordQuickLog(
   };
 }
 
+type AccountResetListener = (accountId: string) => void;
+const accountResetListeners = new Set<AccountResetListener>();
+
+export function registerAccountResetListener(listener: AccountResetListener): () => void {
+  accountResetListeners.add(listener);
+  return () => {
+    accountResetListeners.delete(listener);
+  };
+}
+
 export function resetClientCaches(
   accountId: string,
   targetQueryClient: QueryClient = queryClient,
 ): void {
   targetQueryClient.clear();
   useUiStore.getState().resetForAccount(accountId);
+  for (const listener of accountResetListeners) {
+    listener(accountId);
+  }
 }

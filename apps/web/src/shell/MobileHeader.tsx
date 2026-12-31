@@ -12,7 +12,6 @@ import {
   Settings,
   Sun,
 } from 'lucide-react';
-import { useState } from 'react';
 import {
   GuaraLogo,
   Sheet,
@@ -24,11 +23,7 @@ import {
   cn,
 } from '@guara/design-system';
 import { SIDEBAR_NAV_ITEMS, type SidebarNavItem } from '../lib/routes-catalog';
-import {
-  applyThemeWithSuppression,
-  readInitialTheme,
-  type ThemeMode,
-} from '../lib/theme-utils';
+import { useAppearanceStore } from '../stores/appearance.store';
 import { useUiStore } from '../stores/ui.store';
 import { isNavItemActive } from './Sidebar';
 
@@ -56,12 +51,11 @@ export function MobileHeader() {
   const drawerOpen = useUiStore((state) => state.mobileDrawerOpen);
   const setDrawerOpen = useUiStore((state) => state.setMobileDrawerOpen);
   const setQuickModalOpen = useUiStore((state) => state.setQuickModalOpen);
-  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const theme = useAppearanceStore((state) => state.resolvedTheme);
+  const toggleTheme = useAppearanceStore((state) => state.toggleResolvedTheme);
 
   function handleThemeToggle() {
-    const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    applyThemeWithSuppression(next);
+    toggleTheme();
   }
 
   return (
@@ -111,6 +105,7 @@ export function MobileHeader() {
             <button
               type="button"
               onClick={handleThemeToggle}
+              aria-label={theme === 'light' ? 'Ativar tema escuro' : 'Ativar tema claro'}
               className="guara-pressable flex min-h-10 w-full items-center gap-3 rounded-md px-3 text-sm text-muted-foreground cursor-pointer hover:bg-secondary hover:text-foreground"
             >
               {theme === 'light' ? (

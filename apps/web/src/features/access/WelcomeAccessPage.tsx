@@ -9,24 +9,19 @@ import {
   cn,
 } from '@guara/design-system';
 import { setLocalModeAccepted, storageAdapter } from '../../lib/storage-client';
-import {
-  applyThemeWithSuppression,
-  readInitialTheme,
-  type ThemeMode,
-} from '../../lib/theme-utils';
+import { useAppearanceStore } from '../../stores/appearance.store';
 import { useUiStore } from '../../stores/ui.store';
 
 export function WelcomeAccessPage() {
   const navigate = useNavigate();
   const accountId = useUiStore((state) => state.activeAccountId);
-  const [theme, setTheme] = useState<ThemeMode>(readInitialTheme);
+  const theme = useAppearanceStore((state) => state.resolvedTheme);
+  const toggleTheme = useAppearanceStore((state) => state.toggleResolvedTheme);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   function handleToggleTheme() {
-    const next: ThemeMode = theme === 'light' ? 'dark' : 'light';
-    setTheme(next);
-    applyThemeWithSuppression(next);
+    toggleTheme();
   }
 
   async function handleContinueLocal() {

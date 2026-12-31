@@ -1,40 +1,17 @@
-export type ThemeMode = 'light' | 'dark';
+import type { ResolvedTheme } from '@guara/core';
+import { useAppearanceStore } from '../stores/appearance.store';
 
-const THEME_STORAGE_KEY = 'guara_visual_theme';
+export type ThemeMode = ResolvedTheme;
 
 export function readInitialTheme(): ThemeMode {
-  try {
-    const stored = globalThis.localStorage?.getItem(THEME_STORAGE_KEY);
-    if (stored === 'dark' || stored === 'light') {
-      return stored;
-    }
-  } catch {
-    // Armazenamento visual opcional indisponível.
-  }
-  if (
-    typeof globalThis.matchMedia === 'function' &&
-    globalThis.matchMedia('(prefers-color-scheme: dark)').matches
-  ) {
-    return 'dark';
-  }
-  return 'light';
+  return useAppearanceStore.getState().resolvedTheme;
 }
 
 export function applyThemeWithSuppression(theme: ThemeMode): void {
-  const root = document.documentElement;
-  root.classList.add('guara-disable-transitions');
-  root.dataset.theme = theme;
-  void root.offsetHeight;
-
-  try {
-    globalThis.localStorage?.setItem(THEME_STORAGE_KEY, theme);
-  } catch {
-    // Preferência visual não sensível falhou ao persistir.
-  }
-
-  globalThis.requestAnimationFrame(() => {
-    root.classList.remove('guara-disable-transitions');
-  });
+  useAppearanceStore.getState().updatePreferences(
+    { themeMode: theme },
+    { suppressTransitions: true },
+  );
 }
 
 export function formatElapsedClock(elapsedMs: number): string {
