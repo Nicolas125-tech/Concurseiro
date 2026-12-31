@@ -1,4 +1,4 @@
-export const STORAGE_SCHEMA_VERSION = 1;
+export const STORAGE_SCHEMA_VERSION = 2;
 export const DEFAULT_STORAGE_DB_NAME = 'guara_local_db';
 
 export const DOMAIN_COLLECTIONS = [
@@ -10,6 +10,8 @@ export const DOMAIN_COLLECTIONS = [
   'session_logs',
   'xp_events',
   'activities',
+  'ai_provider_configs',
+  'ai_task_routes',
 ] as const;
 
 export type DomainCollectionName = (typeof DOMAIN_COLLECTIONS)[number];
@@ -34,6 +36,12 @@ export const V1_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
   schema_migrations: 'version, appliedAt, checksum',
 };
 
+export const V2_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
+  ...V1_STORE_DEFINITIONS,
+  ai_provider_configs: 'id, accountId, kind, enabled, updatedAt, [accountId+updatedAt]',
+  ai_task_routes: 'id, accountId, &[accountId+taskKey], updatedAt, [accountId+updatedAt]',
+};
+
 export function assertDomainCollection(collection: string): DomainCollectionName {
   if (!DOMAIN_COLLECTION_SET.has(collection)) {
     throw new Error(`Coleção de armazenamento desconhecida: "${collection}".`);
@@ -47,5 +55,8 @@ export function getStoreDefinitionsForVersion(
   if (version < 1) {
     throw new Error(`Versão de schema inválida: ${version}.`);
   }
-  return V1_STORE_DEFINITIONS;
+  if (version === 1) {
+    return V1_STORE_DEFINITIONS;
+  }
+  return V2_STORE_DEFINITIONS;
 }

@@ -12,9 +12,11 @@ import type {
   StorageQueryOptions,
 } from '@guara/core/ports';
 import {
+  assertNoSecretsInProviderConfig,
   createMigrationRecord,
   extractIdempotencyKey,
   extractSettingKey,
+  extractTaskKey,
   writePreMigrationSnapshot,
   type IndexedDbGlobals,
 } from './migrations';
@@ -271,6 +273,25 @@ export class DexieIndexedDbAdapter implements StoragePort {
       }
       await table.add({ ...record });
       return { ...record };
+    }
+
+    if (name === 'ai_provider_configs') {
+      assertNoSecretsInProviderConfig(record);
+    }
+
+    if (name === 'ai_task_routes') {
+      const taskKey = extractTaskKey(record);
+      if (taskKey) {
+        const existingRoute = await table
+          .where('[accountId+taskKey]')
+          .equals([record.accountId, taskKey])
+          .first();
+        if (existingRoute) {
+          const merged = { ...record, id: existingRoute.id };
+          await table.put(merged);
+          return { ...merged };
+        }
+      }
     }
 
     if (name === 'app_settings') {

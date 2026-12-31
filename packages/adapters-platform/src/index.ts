@@ -7,3 +7,8 @@ export {
   type OscillatorNodeLike,
   type WebAudioFeedbackOptions,
 } from './audio/web-audio-feedback.adapter';
+export {
+  MemoryVaultAdapter,
+  type KeyValueStorageLike,
+  type MemoryVaultOptions,
+} from './vault/memory-vault.adapter';

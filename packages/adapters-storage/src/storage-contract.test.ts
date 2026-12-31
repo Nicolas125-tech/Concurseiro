@@ -34,6 +34,24 @@ interface ActivityRecord extends EntityRecord {
   readonly status: 'active' | 'done' | 'error';
 }
 
+interface AiProviderMetaRecord extends EntityRecord {
+  readonly name: string;
+  readonly kind: string;
+  readonly baseUrl: string;
+  readonly models: readonly string[];
+  readonly enabled: boolean;
+  readonly hasSecret: boolean;
+  readonly persistSecretOptIn: boolean;
+  readonly timeoutMs: number;
+}
+
+interface AiTaskRouteRecord extends EntityRecord {
+  readonly taskKey: string;
+  readonly primaryProviderId: string;
+  readonly primaryModel: string;
+  readonly fallbackChain: readonly { readonly providerId: string; readonly model: string }[];
+}
+
 const BASE_TIME = '2026-12-30T20:00:00.000Z';
 const LATER_TIME = '2026-12-30T20:05:00.000Z';
 
@@ -378,7 +396,79 @@ function runStorageContractSuite(
       expect(await storage.listPendingOutbox('local')).toHaveLength(0);
       expect(await storage.list('subjects', { accountId: 'acc-2' })).toHaveLength(1);
       expect(await storage.listPendingOutbox('acc-2')).toHaveLength(1);
-      expect(await storage.getAppliedMigrations()).toHaveLength(1);
+      expect(await storage.getAppliedMigrations()).toHaveLength(STORAGE_SCHEMA_VERSION);
+    });
+
+    it('isola ai_task_routes por [accountId+taskKey] e bloqueia segredos em ai_provider_configs', async () => {
+      const storage = setup();
+      const routeA: AiTaskRouteRecord = {
+        id: 'route-a-1',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        revision: 1,
+        taskKey: 'learn_micro_lesson',
+        primaryProviderId: 'prov-1',
+        primaryModel: 'llama3.2',
+        fallbackChain: [],
+      };
+      const routeB: AiTaskRouteRecord = {
+        ...routeA,
+        id: 'route-b-1',
+        accountId: 'acc-2',
+        primaryProviderId: 'prov-2',
+        primaryModel: 'gpt-4o-mini',
+      };
+      const routeAUpdate: AiTaskRouteRecord = {
+        ...routeA,
+        id: 'route-a-new-id',
+        primaryProviderId: 'prov-3',
+        primaryModel: 'qwen2.5',
+        updatedAt: LATER_TIME,
+        revision: 2,
+      };
+
+      await storage.put('ai_task_routes', routeA);
+      await storage.put('ai_task_routes', routeB);
+      await storage.put('ai_task_routes', routeAUpdate);
+
+      const localRoutes = await storage.list<AiTaskRouteRecord>('ai_task_routes', {
+        accountId: 'local',
+      });
+      const acc2Routes = await storage.list<AiTaskRouteRecord>('ai_task_routes', {
+        accountId: 'acc-2',
+      });
+      expect(localRoutes).toHaveLength(1);
+      expect(localRoutes[0]?.primaryProviderId).toBe('prov-3');
+      expect(acc2Routes).toHaveLength(1);
+      expect(acc2Routes[0]?.primaryProviderId).toBe('prov-2');
+
+      const validProvider: AiProviderMetaRecord = {
+        id: 'prov-1',
+        accountId: 'local',
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        revision: 1,
+        name: 'Ollama Local',
+        kind: 'ollama',
+        baseUrl: 'http://127.0.0.1:11434',
+        models: ['llama3.2'],
+        enabled: true,
+        hasSecret: false,
+        persistSecretOptIn: false,
+        timeoutMs: 30_000,
+      };
+      await storage.put('ai_provider_configs', validProvider);
+      expect(await storage.list('ai_provider_configs', { accountId: 'local' })).toHaveLength(1);
+
+      const leakedProvider = {
+        ...validProvider,
+        id: 'prov-bad',
+        apiKey: 'sk-never-persist',
+      };
+      await expect(storage.put('ai_provider_configs', leakedProvider)).rejects.toThrow(
+        /segredo|sensível|apiKey/i,
+      );
     });
   });
 }
@@ -428,7 +518,12 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
   it('gera snapshot guara_pre_migration_v<N> antes de executar upgrade de versão', async () => {
     const dbName = `guara_snap_${Date.now()}`;
-    const v1 = new DexieIndexedDbAdapter({ dbName, indexedDB, IDBKeyRange });
+    const v1 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 1,
+    });
     await v1.put('subjects', makeSubject('snap-subj-1', 'local'));
     await v1.close();
 
@@ -440,6 +535,7 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
     });
     const migrations = await v2.getAppliedMigrations();
     expect(migrations.some((m) => m.version === 2)).toBe(true);
+    expect(await v2.getById('subjects', 'local', 'snap-subj-1')).not.toBeNull();
 
     const snapshotName = getPreMigrationSnapshotName(2);
     expect(snapshotName).toBe('guara_pre_migration_v2');
