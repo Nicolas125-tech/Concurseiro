@@ -8,6 +8,7 @@ import {
   buttonVariants,
   cn,
 } from '@guara/design-system';
+import { getOnboardingStatus } from '../../lib/onboarding-client';
 import { setLocalModeAccepted, storageAdapter } from '../../lib/storage-client';
 import { useAppearanceStore } from '../../stores/appearance.store';
 import { useUiStore } from '../../stores/ui.store';
@@ -29,7 +30,10 @@ export function WelcomeAccessPage() {
     setIsSaving(true);
     try {
       await setLocalModeAccepted(true, storageAdapter, accountId);
-      await navigate({ to: '/hoje', replace: true });
+      const status = await getOnboardingStatus(storageAdapter, accountId);
+      const target =
+        status?.completed || status?.skipped ? '/hoje' : '/inicio-guiado/concurso';
+      await navigate({ to: target, replace: true });
     } catch (error) {
       setErrorMessage(
         error instanceof Error

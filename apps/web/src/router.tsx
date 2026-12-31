@@ -55,6 +55,15 @@ const LazyDeleteLocalDataPage = lazy(
 const LazyAccountClosedPage = lazy(
   () => import('./features/settings-local/AccountClosedPage'),
 );
+const LazyOnboardingExamStepPage = lazy(
+  () => import('./features/onboarding/OnboardingExamStepPage'),
+);
+const LazyOnboardingRoutineStepPage = lazy(
+  () => import('./features/onboarding/OnboardingRoutineStepPage'),
+);
+const LazyOnboardingModeStepPage = lazy(
+  () => import('./features/onboarding/OnboardingModeStepPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -164,7 +173,9 @@ const STANDALONE_PATHS = new Set(
   ROUTES_CATALOG.filter(
     (route) =>
       route.path !== '/acesso' &&
-      (route.path.startsWith('/acesso/') || route.path.startsWith('/conta/')),
+      (route.path.startsWith('/acesso/') ||
+        route.path.startsWith('/conta/') ||
+        route.path.startsWith('/inicio-guiado/')),
   ).map((route) => route.path),
 );
 
@@ -174,6 +185,27 @@ const standaloneRoutes = ROUTES_CATALOG.filter((route) => STANDALONE_PATHS.has(r
       getParentRoute: () => rootRoute,
       path: route.path,
       component: () => {
+        if (route.path === '/inicio-guiado/concurso') {
+          return (
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LazyOnboardingExamStepPage />
+            </Suspense>
+          );
+        }
+        if (route.path === '/inicio-guiado/rotina') {
+          return (
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LazyOnboardingRoutineStepPage />
+            </Suspense>
+          );
+        }
+        if (route.path === '/inicio-guiado/modo') {
+          return (
+            <Suspense fallback={<RouteLoadingFallback />}>
+              <LazyOnboardingModeStepPage />
+            </Suspense>
+          );
+        }
         if (route.path === '/conta/excluir') {
           return (
             <Suspense fallback={<RouteLoadingFallback />}>

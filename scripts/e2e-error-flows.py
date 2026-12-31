@@ -152,6 +152,8 @@ def measure_contrast(page: Page, selector: str) -> dict[str, Any]:
 def enter_local_mode(page: Page, base_url: str) -> None:
     page.goto(f"{base_url}/", wait_until="networkidle")
     page.get_by_role("button", name="Continuar sem conta no modo local").click()
+    page.wait_for_url("**/inicio-guiado/concurso")
+    page.get_by_role("button", name="Pular por agora").click()
     page.wait_for_url("**/hoje")
     page.wait_for_load_state("networkidle")
 
@@ -458,7 +460,7 @@ def run_suite() -> dict[str, Any]:
                 page.get_by_label("Palavras-chave do radar").fill("auditor, receita, tributos")
                 page.get_by_label("Orientações para IA").fill("Focar em legislação seca.")
                 page.get_by_role("button", name="Salvar concurso").click()
-                page.get_by_text("Receita Federal 2027").wait_for()
+                page.locator("main").get_by_text("Receita Federal 2027").wait_for()
 
                 page.get_by_role("button", name="Arquivar").click()
                 page.get_by_text("Arquivado", exact=True).wait_for()
@@ -466,12 +468,12 @@ def run_suite() -> dict[str, Any]:
                 page.get_by_text("Ativo", exact=True).wait_for()
 
                 page.reload(wait_until="networkidle")
-                page.get_by_text("Receita Federal 2027").wait_for()
+                page.locator("main").get_by_text("Receita Federal 2027").wait_for()
 
                 page.get_by_role("link", name="Refazer configuração inicial").click()
                 page.wait_for_url("**/inicio-guiado/concurso")
                 page.goto(f"{base_url}/config/concursos", wait_until="networkidle")
-                page.get_by_text("Receita Federal 2027").wait_for()
+                page.locator("main").get_by_text("Receita Federal 2027").wait_for()
 
                 # Seed sessao via G-01 + sessoes com formulas maliciosas no IndexedDB para teste CSV real
                 page.keyboard.press("Control+k")
@@ -1112,6 +1114,423 @@ def run_suite() -> dict[str, Any]:
                     "deleteConfirmationVerified": True,
                 }
                 ctx_c06_err.close()
+
+                # 11. NIC-57 (T-15..T-17) fluxo feliz completo, tela cheia, contraste, overflow, persistencia e compatibilidade C-08
+                ctx_nic57_happy = browser.new_context(
+                    viewport={"width": 1280, "height": 800},
+                    accept_downloads=True,
+                )
+                page = ctx_nic57_happy.new_page()
+                attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                page.goto(f"{base_url}/", wait_until="networkidle")
+                page.wait_for_url("**/acesso")
+                page.get_by_role("button", name="Continuar sem conta no modo local").click()
+                page.wait_for_url("**/inicio-guiado/concurso")
+                page.get_by_role("heading", name="Qual concurso você vai encarar?").wait_for()
+
+                assert page.locator("aside").count() == 0, "T-15 nao pode exibir sidebar"
+                assert page.locator("header").count() == 0, "T-15 nao pode exibir header"
+                assert page.get_by_role("progressbar").get_attribute("aria-valuenow") == "1"
+                assert page.get_by_role("progressbar").get_attribute("aria-valuemax") == "3"
+                assert page.locator(".guara-tactile-primary").count() == 1
+                mascot_alt = page.locator("img[alt*='Lobo-guará']").get_attribute("alt") or ""
+                assert 0 < len(mascot_alt) <= 125, mascot_alt
+                assert_no_forbidden_copy(page, forbidden_patterns, "t15_concurso")
+
+                t15_contrast_light = measure_contrast(page, "h1")
+                assert (t15_contrast_light["ratio"] or 0) >= 4.5, t15_contrast_light
+                page.get_by_role("button", name="Ativar tema escuro").click()
+                page.wait_for_timeout(80)
+                t15_contrast_dark = measure_contrast(page, "h1")
+                assert (t15_contrast_dark["ratio"] or 0) >= 4.5, t15_contrast_dark
+                page.get_by_role("button", name="Ativar tema claro").click()
+                page.wait_for_timeout(80)
+
+                onboarding_overflow: dict[str, dict[str, int]] = {}
+                t15_ov: dict[str, int] = {}
+                for width in (1280, 360, 320):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    page.wait_for_timeout(80)
+                    ov = max(0, page.evaluate("document.documentElement.scrollWidth") - width)
+                    t15_ov[str(width)] = ov
+                    assert ov == 0, f"Overflow {ov}px em T-15 ({width}px)"
+                onboarding_overflow["/inicio-guiado/concurso"] = t15_ov
+                page.set_viewport_size({"width": 1280, "height": 800})
+
+                page.get_by_role("button", name=re.compile("Tribunais", re.IGNORECASE)).click()
+                page.get_by_role("button", name="Continuar para rotina").click()
+
+                page.wait_for_url("**/inicio-guiado/rotina")
+                page.get_by_role("heading", name="Qual é sua meta e rotina?").wait_for()
+                assert page.locator("aside").count() == 0, "T-16 nao pode exibir sidebar"
+                assert page.locator("header").count() == 0, "T-16 nao pode exibir header"
+                assert page.get_by_role("progressbar").get_attribute("aria-valuenow") == "2"
+                assert page.locator(".guara-tactile-primary").count() == 1
+                assert_no_forbidden_copy(page, forbidden_patterns, "t16_rotina")
+
+                t16_ov: dict[str, int] = {}
+                for width in (1280, 360, 320):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    page.wait_for_timeout(80)
+                    ov = max(0, page.evaluate("document.documentElement.scrollWidth") - width)
+                    t16_ov[str(width)] = ov
+                    assert ov == 0, f"Overflow {ov}px em T-16 ({width}px)"
+                onboarding_overflow["/inicio-guiado/rotina"] = t16_ov
+                page.set_viewport_size({"width": 1280, "height": 800})
+
+                page.get_by_role("button", name="2h", exact=True).click()
+                assert page.get_by_label("Meta diária em minutos").input_value() == "120"
+                page.get_by_label("Nota de corte opcional (0 a 100)").fill("75")
+                page.get_by_role("button", name="Continuar para modo de uso").click()
+
+                page.wait_for_url("**/inicio-guiado/modo")
+                page.get_by_role("heading", name="Como prefere começar?").wait_for()
+                assert page.locator("aside").count() == 0, "T-17 nao pode exibir sidebar"
+                assert page.locator("header").count() == 0, "T-17 nao pode exibir header"
+                assert page.get_by_role("progressbar").get_attribute("aria-valuenow") == "3"
+                assert page.locator(".guara-tactile-primary").count() == 1
+                assert_no_forbidden_copy(page, forbidden_patterns, "t17_modo")
+                assert "Tribunais" in page.inner_text("main")
+                assert "2h por dia (120 min)" in page.inner_text("main")
+
+                t17_ov: dict[str, int] = {}
+                for width in (1280, 360, 320):
+                    page.set_viewport_size({"width": width, "height": 800})
+                    page.wait_for_timeout(80)
+                    ov = max(0, page.evaluate("document.documentElement.scrollWidth") - width)
+                    t17_ov[str(width)] = ov
+                    assert ov == 0, f"Overflow {ov}px em T-17 ({width}px)"
+                onboarding_overflow["/inicio-guiado/modo"] = t17_ov
+                page.set_viewport_size({"width": 1280, "height": 800})
+
+                page.get_by_role("button", name="Começar 100% local agora").click()
+                page.wait_for_url("**/hoje")
+                page.get_by_role("heading", name="Hoje").wait_for()
+
+                snapshot_db = page.evaluate(
+                    """() => new Promise((resolve, reject) => {
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const names = ['exam_profiles', 'subjects', 'topics', 'exam_topic_links', 'app_settings', 'questions', 'schema_migrations'];
+                        const tx = db.transaction(names, 'readonly');
+                        const out = { version: db.version };
+                        let pending = names.length;
+                        for (const name of names) {
+                          const all = tx.objectStore(name).getAll();
+                          all.onsuccess = () => {
+                            out[name] = all.result;
+                            pending -= 1;
+                            if (pending === 0) { db.close(); resolve(out); }
+                          };
+                          all.onerror = () => { db.close(); reject(all.error); };
+                        }
+                      };
+                    })"""
+                )
+                assert snapshot_db["version"] == 30, snapshot_db["version"]
+                migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
+                assert migration_versions == [1, 2, 3], migration_versions
+                assert len(snapshot_db["exam_profiles"]) == 1
+                assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
+                assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
+                assert len(snapshot_db["subjects"]) == 5
+                assert len(snapshot_db["topics"]) == 15
+                assert len(snapshot_db["exam_topic_links"]) == 15
+                for link in snapshot_db["exam_topic_links"]:
+                    assert link["accountId"] == "local"
+                    assert link["milestones"] == {
+                        "theory": False,
+                        "questions": False,
+                        "review1": False,
+                        "review2": False,
+                        "review3": False,
+                    }
+
+                settings_map = {item["key"]: item["value"] for item in snapshot_db["app_settings"]}
+                ob_status = json.loads(settings_map["onboarding_status"])
+                routine_saved = json.loads(settings_map["study_routine"])
+                assert ob_status["completed"] is True
+                assert ob_status["skipped"] is False
+                assert ob_status["activeExamProfileId"] == snapshot_db["exam_profiles"][0]["id"]
+                assert routine_saved["dailyMinutes"] == 120
+                assert routine_saved["studyDays"] == [1, 2, 3, 4, 5]
+                assert routine_saved["cutoffScore"] == 75
+
+                # Sidebar mostra Tribunais selecionado e reload mantem estado
+                page.wait_for_function(
+                    "() => Array.from(document.querySelector('#guara-exam-selector')?.selectedOptions || []).some(o => o.text === 'Tribunais')"
+                )
+                page.reload(wait_until="networkidle")
+                page.get_by_role("heading", name="Hoje").wait_for()
+                page.wait_for_function(
+                    "() => Array.from(document.querySelector('#guara-exam-selector')?.selectedOptions || []).some(o => o.text === 'Tribunais')"
+                )
+                page.goto(f"{base_url}/", wait_until="networkidle")
+                page.wait_for_url("**/hoje")
+
+                # Backup C-08 continua valido com exam_profile criado pelo onboarding
+                page.goto(f"{base_url}/config/dados", wait_until="networkidle")
+                with tempfile.TemporaryDirectory() as tmp_dir:
+                    with page.expect_download() as dl_ob_backup:
+                        page.get_by_role("button", name="Exportar backup JSON").click()
+                    ob_backup_path = Path(tmp_dir) / dl_ob_backup.value.suggested_filename
+                    dl_ob_backup.value.save_as(str(ob_backup_path))
+                    page.get_by_label("Selecionar arquivo de backup JSON").set_input_files(str(ob_backup_path))
+                    page.get_by_test_id("backup-import-preview").wait_for()
+                    assert page.get_by_test_id("preview-exams-new").inner_text() == "0"
+                    assert int(page.get_by_test_id("preview-exams-dup").inner_text()) == 1
+
+                results["scenarios"]["nic57_onboarding_happy_path"] = {
+                    "status": "PASS",
+                    "dexieVersion": snapshot_db["version"],
+                    "subjectsCount": len(snapshot_db["subjects"]),
+                    "topicsCount": len(snapshot_db["topics"]),
+                    "linksCount": len(snapshot_db["exam_topic_links"]),
+                    "contrastLightH1": t15_contrast_light["ratio"],
+                    "contrastDarkH1": t15_contrast_dark["ratio"],
+                    "overflowPx": onboarding_overflow,
+                    "backupCompatible": True,
+                }
+                ctx_nic57_happy.close()
+
+                # 12. NIC-57 Pular por agora, Configurar IA agora -> C-06 e refazer via C-03 sem duplicar
+                ctx_nic57_flows = browser.new_context(viewport={"width": 1280, "height": 800})
+                page = ctx_nic57_flows.new_page()
+                attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                page.goto(f"{base_url}/", wait_until="networkidle")
+                page.wait_for_url("**/acesso")
+                page.get_by_role("button", name="Continuar sem conta no modo local").click()
+                page.wait_for_url("**/inicio-guiado/concurso")
+                page.get_by_role("button", name="Pular por agora").click()
+                page.wait_for_url("**/hoje")
+
+                skipped_status = page.evaluate(
+                    """() => new Promise((resolve, reject) => {
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const tx = db.transaction('app_settings', 'readonly');
+                        const all = tx.objectStore('app_settings').getAll();
+                        all.onsuccess = () => {
+                          db.close();
+                          const found = all.result.find(i => i.key === 'onboarding_status');
+                          resolve(found ? JSON.parse(found.value) : null);
+                        };
+                        all.onerror = () => { db.close(); reject(all.error); };
+                      };
+                    })"""
+                )
+                assert skipped_status and skipped_status["skipped"] is True, skipped_status
+                page.goto(f"{base_url}/", wait_until="networkidle")
+                page.wait_for_url("**/hoje")
+
+                # Refazer via C-03 -> Configurar IA agora -> /config/ia (C-06)
+                page.goto(f"{base_url}/config/concursos", wait_until="networkidle")
+                page.get_by_role("link", name="Refazer configuração inicial").click()
+                page.wait_for_url("**/inicio-guiado/concurso")
+                page.get_by_role("button", name=re.compile("Tribunais", re.IGNORECASE)).click()
+                page.get_by_role("button", name="Continuar para rotina").click()
+                page.wait_for_url("**/inicio-guiado/rotina")
+                page.get_by_role("button", name="Continuar para modo de uso").click()
+                page.wait_for_url("**/inicio-guiado/modo")
+                page.get_by_role("button", name="Configurar IA agora").click()
+                page.wait_for_url("**/config/ia")
+                page.get_by_role("heading", name="IA e provedores").wait_for()
+
+                # Marca 1 marco de progresso e refaz onboarding com mesmo template -> zero duplicacao e marco preservado
+                before_redo = page.evaluate(
+                    """() => new Promise((resolve, reject) => {
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const tx = db.transaction(['exam_profiles', 'subjects', 'topics', 'exam_topic_links'], 'readwrite');
+                        const linksStore = tx.objectStore('exam_topic_links');
+                        const allLinks = linksStore.getAll();
+                        allLinks.onsuccess = () => {
+                          const target = allLinks.result[0];
+                          target.milestones = { ...target.milestones, theory: true };
+                          linksStore.put(target);
+                          const out = { markedId: target.id, links: allLinks.result.length };
+                          let pending = 3;
+                          for (const name of ['exam_profiles', 'subjects', 'topics']) {
+                            const cReq = tx.objectStore(name).count();
+                            cReq.onsuccess = () => {
+                              out[name] = cReq.result;
+                              pending -= 1;
+                              if (pending === 0) { db.close(); resolve(out); }
+                            };
+                          }
+                        };
+                      };
+                    })"""
+                )
+
+                page.goto(f"{base_url}/config/concursos", wait_until="networkidle")
+                page.get_by_role("link", name="Refazer configuração inicial").click()
+                page.wait_for_url("**/inicio-guiado/concurso")
+                page.get_by_role("button", name=re.compile("Tribunais", re.IGNORECASE)).click()
+                page.get_by_role("button", name="Continuar para rotina").click()
+                page.wait_for_url("**/inicio-guiado/rotina")
+                page.get_by_role("button", name="4h", exact=True).click()
+                page.get_by_label("Nota de corte opcional (0 a 100)").fill("80")
+                page.get_by_role("button", name="Continuar para modo de uso").click()
+                page.wait_for_url("**/inicio-guiado/modo")
+                page.get_by_role("button", name="Começar 100% local agora").click()
+                page.wait_for_url("**/hoje")
+
+                after_redo = page.evaluate(
+                    """(markedId) => new Promise((resolve, reject) => {
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const tx = db.transaction(['exam_profiles', 'subjects', 'topics', 'exam_topic_links', 'app_settings'], 'readonly');
+                        const out = {};
+                        let pending = 5;
+                        for (const name of ['exam_profiles', 'subjects', 'topics', 'exam_topic_links', 'app_settings']) {
+                          const all = tx.objectStore(name).getAll();
+                          all.onsuccess = () => {
+                            if (name === 'exam_topic_links') {
+                              out.links = all.result.length;
+                              const found = all.result.find(l => l.id === markedId);
+                              out.preservedTheory = found ? found.milestones.theory : false;
+                            } else if (name === 'app_settings') {
+                              const r = all.result.find(s => s.key === 'study_routine');
+                              out.routine = r ? JSON.parse(r.value) : null;
+                            } else {
+                              out[name] = all.result.length;
+                            }
+                            pending -= 1;
+                            if (pending === 0) { db.close(); resolve(out); }
+                          };
+                        }
+                      };
+                    })""",
+                    before_redo["markedId"],
+                )
+                assert after_redo["exam_profiles"] == before_redo["exam_profiles"]
+                assert after_redo["subjects"] == before_redo["subjects"]
+                assert after_redo["topics"] == before_redo["topics"]
+                assert after_redo["links"] == before_redo["links"]
+                assert after_redo["preservedTheory"] is True
+                assert after_redo["routine"]["dailyMinutes"] == 240
+                assert after_redo["routine"]["cutoffScore"] == 80
+
+                results["scenarios"]["nic57_skip_ai_link_and_redo_idempotency"] = {
+                    "status": "PASS",
+                    "skipPersisted": True,
+                    "aiLinkOpensC06": True,
+                    "countsPreserved": True,
+                    "milestonePreserved": True,
+                }
+                ctx_nic57_flows.close()
+
+                # 13. NIC-57 matriz de erros em T-15 e T-16 (sem gravar dados corrompidos)
+                ctx_nic57_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                page = ctx_nic57_err.new_page()
+                attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                page.goto(f"{base_url}/", wait_until="networkidle")
+                page.wait_for_url("**/acesso")
+                page.get_by_role("button", name="Continuar sem conta no modo local").click()
+                page.wait_for_url("**/inicio-guiado/concurso")
+
+                page.get_by_role("button", name="Criar concurso próprio").click()
+                custom_name = page.get_by_label("Nome do concurso")
+                exam_date = page.get_by_label("Data prevista da prova (opcional)")
+
+                t15_errors: dict[str, str] = {}
+                for case_name, bad_name, bad_date in (
+                    ("empty_name", "", ""),
+                    ("whitespace_name", "   ", ""),
+                    ("name_over_100", "A" * 101, ""),
+                    ("invalid_date", "Concurso Teste", "2027-02-31"),
+                ):
+                    custom_name.fill(bad_name)
+                    exam_date.fill(bad_date)
+                    page.get_by_role("button", name="Continuar para rotina").click()
+                    assert "/inicio-guiado/concurso" in page.url, case_name
+                    assert page.locator('[role="alert"]').count() == 1, case_name
+                    assert_no_forbidden_copy(page, forbidden_patterns, f"t15_err_{case_name}")
+                    t15_errors[case_name] = "PASS"
+
+                custom_name.fill("Concurso Válido")
+                exam_date.fill("")
+                page.get_by_role("button", name="Continuar para rotina").click()
+                page.wait_for_url("**/inicio-guiado/rotina")
+
+                minutes_input = page.get_by_label("Meta diária em minutos")
+                cutoff_input = page.get_by_label("Nota de corte opcional (0 a 100)")
+                t16_errors: dict[str, str] = {}
+
+                for case_name, bad_minutes in (
+                    ("minutes_29", "29"),
+                    ("minutes_0", "0"),
+                    ("minutes_neg_10", "-10"),
+                    ("minutes_721", "721"),
+                    ("minutes_999", "999"),
+                ):
+                    minutes_input.fill(bad_minutes)
+                    page.get_by_role("button", name="Continuar para modo de uso").click()
+                    assert "/inicio-guiado/rotina" in page.url, case_name
+                    assert page.locator('[role="alert"]').count() == 1, case_name
+                    t16_errors[case_name] = "PASS"
+
+                minutes_input.fill("120")
+                for day_label in ("Seg", "Ter", "Qua", "Qui", "Sex"):
+                    page.get_by_role("button", name=day_label, exact=True).click()
+                page.get_by_role("button", name="Continuar para modo de uso").click()
+                assert "/inicio-guiado/rotina" in page.url
+                assert page.locator('[role="alert"]').count() == 1
+                t16_errors["empty_study_days"] = "PASS"
+
+                page.get_by_role("button", name="Seg", exact=True).click()
+                for case_name, bad_cutoff in (
+                    ("cutoff_neg_1", "-1"),
+                    ("cutoff_101", "101"),
+                    ("cutoff_150", "150"),
+                ):
+                    cutoff_input.fill(bad_cutoff)
+                    page.get_by_role("button", name="Continuar para modo de uso").click()
+                    assert "/inicio-guiado/rotina" in page.url, case_name
+                    assert page.locator('[role="alert"]').count() == 1, case_name
+                    t16_errors[case_name] = "PASS"
+
+                err_db_counts = page.evaluate(
+                    """() => new Promise((resolve, reject) => {
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const names = ['exam_profiles', 'subjects', 'topics', 'exam_topic_links', 'app_settings'];
+                        const tx = db.transaction(names, 'readonly');
+                        const out = {};
+                        let pending = names.length;
+                        for (const name of names) {
+                          const all = tx.objectStore(name).getAll();
+                          all.onsuccess = () => {
+                            out[name] = name === 'app_settings'
+                              ? all.result.filter(s => s.key === 'study_routine').length
+                              : all.result.length;
+                            pending -= 1;
+                            if (pending === 0) { db.close(); resolve(out); }
+                          };
+                        }
+                      };
+                    })"""
+                )
+                assert all(count == 0 for count in err_db_counts.values()), err_db_counts
+
+                results["scenarios"]["nic57_error_matrix"] = {
+                    "status": "PASS",
+                    "t15Errors": t15_errors,
+                    "t16Errors": t16_errors,
+                    "corruptRecordsPersisted": err_db_counts,
+                }
+                ctx_nic57_err.close()
             finally:
                 browser.close()
     finally:

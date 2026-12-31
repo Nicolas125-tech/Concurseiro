@@ -159,6 +159,14 @@ export function extractTaskKey(record: EntityRecord): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+export function extractCanonicalKey(record: EntityRecord): string | null {
+  if (!('canonicalKey' in record)) {
+    return null;
+  }
+  const value = record.canonicalKey;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
 const PROVIDER_SECRET_FIELD_REGEX =
   /^(api[_-]?key|secret|token|password|senha|authorization|bearer|credential|private[_-]?key)$/i;
 
