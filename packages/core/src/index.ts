@@ -14,3 +14,4 @@ export {
   type WipeLocalDataResult,
 } from './account/wipe-local-data.use-case';
 export * from './ai/index';
+export * from './onboarding/index';
