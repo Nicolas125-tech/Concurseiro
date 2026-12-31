@@ -1,13 +1,16 @@
 import { z } from 'zod';
+import { isValidSyllabusIsoDate } from '@guara/core';
 import { isoTimestampSchema } from './primitives';
 
 export const QUESTION_FORMAT_VALUES = ['auto', 'a-e', 'a-d', 'cebraspe', 'mixed'] as const;
 export const EXAM_LEVEL_VALUES = ['medio', 'superior'] as const;
 export const EXAM_PROFILE_STATUS_VALUES = ['active', 'archived'] as const;
+export const EXAM_SCORING_MODE_VALUES = ['standard', 'cebraspe'] as const;
 
 export const QuestionFormatSchema = z.enum(QUESTION_FORMAT_VALUES);
 export const ExamLevelSchema = z.enum(EXAM_LEVEL_VALUES);
 export const ExamProfileStatusSchema = z.enum(EXAM_PROFILE_STATUS_VALUES);
+export const ExamScoringModeSchema = z.enum(EXAM_SCORING_MODE_VALUES);
 
 export const UserProfileLocalSchema = z
   .object({
@@ -59,9 +62,13 @@ export const ExamProfileSettingsSchema = z
     board: z.string().trim().max(80).optional(),
     examDate: z
       .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use o formato de data AAAA-MM-DD.')
+      .refine((value) => isValidSyllabusIsoDate(value), {
+        message: 'Use o formato de data válido AAAA-MM-DD.',
+      })
       .nullable()
       .optional(),
+    cutoffScore: z.number().finite().min(0).max(100).nullable().optional(),
+    scoringMode: ExamScoringModeSchema.optional(),
   })
   .strict();
 

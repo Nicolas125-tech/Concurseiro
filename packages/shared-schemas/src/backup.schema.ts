@@ -3,6 +3,7 @@ import { isoTimestampSchema } from './primitives';
 import {
   ExamLevelSchema,
   ExamProfileStatusSchema,
+  ExamScoringModeSchema,
   QuestionFormatSchema,
   UserProfileLocalSchema,
 } from './profile-settings.schema';
@@ -61,6 +62,8 @@ export const BackupExamProfileSchema = z
       .regex(/^\d{4}-\d{2}-\d{2}$/)
       .nullable()
       .optional(),
+    cutoffScore: z.number().finite().min(0).max(100).nullable().optional(),
+    scoringMode: ExamScoringModeSchema.optional(),
     status: ExamProfileStatusSchema,
   })
   .strict();
