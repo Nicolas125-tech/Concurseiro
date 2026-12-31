@@ -1,0 +1,215 @@
+import type {
+  BackupSessionLogRecord,
+  BackupXpEventRecord,
+  ExamProfileRecord,
+  GuaraBackupEnvelope,
+  UserProfileLocal,
+} from '../settings/local-settings.types';
+import { findSecretKeysInValue } from './backup-crypto';
+import { verifyBackupChecksum } from './backup-export';
+
+const ALLOWED_ENVELOPE_KEYS = new Set([
+  'format',
+  'schemaVersion',
+  'exportedAt',
+  'accountScope',
+  'checksumSha256',
+  'data',
+]);
+
+const ALLOWED_DATA_KEYS = new Set([
+  'profile',
+  'examProfiles',
+  'sessionLogs',
+  'xpEvents',
+  'appearance',
+]);
+
+export interface ExistingLocalSnapshot {
+  readonly profile: UserProfileLocal | null;
+  readonly examProfiles: readonly ExamProfileRecord[];
+  readonly sessionLogs: readonly BackupSessionLogRecord[];
+  readonly xpEvents: readonly BackupXpEventRecord[];
+}
+
+export interface BackupImportCollectionDiff {
+  readonly newItems: number;
+  readonly duplicateItems: number;
+  readonly invalidItems: number;
+}
+
+export interface BackupImportPreview {
+  readonly envelope: GuaraBackupEnvelope;
+  readonly profile: {
+    readonly action: 'create' | 'update' | 'skip';
+  };
+  readonly appearance: {
+    readonly action: 'apply' | 'skip';
+  };
+  readonly examProfiles: BackupImportCollectionDiff;
+  readonly sessionLogs: BackupImportCollectionDiff;
+  readonly xpEvents: BackupImportCollectionDiff;
+  readonly totals: BackupImportCollectionDiff;
+  readonly newRecords: {
+    readonly examProfiles: readonly ExamProfileRecord[];
+    readonly sessionLogs: readonly BackupSessionLogRecord[];
+    readonly xpEvents: readonly BackupXpEventRecord[];
+  };
+}
+
+function assertStrictKeys(
+  obj: unknown,
+  allowed: ReadonlySet<string>,
+  label: string,
+): Record<string, unknown> {
+  if (obj === null || typeof obj !== 'object' || Array.isArray(obj)) {
+    throw new Error(`Estrutura inválida em ${label}.`);
+  }
+  const record = obj as Record<string, unknown>;
+  for (const key of Object.keys(record)) {
+    if (!allowed.has(key)) {
+      throw new Error(`Campo desconhecido não permitido em ${label}: "${key}".`);
+    }
+  }
+  return record;
+}
+
+function diffByKeys<T extends { readonly id: string }>(
+  incoming: readonly T[],
+  existingIds: ReadonlySet<string>,
+  existingSecondaryKeys: ReadonlySet<string>,
+  getSecondaryKey?: (item: T) => string | undefined,
+  isValid?: (item: T) => boolean,
+): { readonly diff: BackupImportCollectionDiff; readonly fresh: readonly T[] } {
+  const seenIds = new Set(existingIds);
+  const seenSecondary = new Set(existingSecondaryKeys);
+  const fresh: T[] = [];
+  let duplicateItems = 0;
+  let invalidItems = 0;
+
+  for (const item of incoming) {
+    if (!item || typeof item.id !== 'string' || item.id.trim().length === 0) {
+      invalidItems += 1;
+      continue;
+    }
+    if (isValid && !isValid(item)) {
+      invalidItems += 1;
+      continue;
+    }
+
+    const secondary = getSecondaryKey?.(item);
+    if (seenIds.has(item.id) || (secondary && seenSecondary.has(secondary))) {
+      duplicateItems += 1;
+      continue;
+    }
+
+    seenIds.add(item.id);
+    if (secondary) {
+      seenSecondary.add(secondary);
+    }
+    fresh.push(item);
+  }
+
+  return {
+    diff: {
+      newItems: fresh.length,
+      duplicateItems,
+      invalidItems,
+    },
+    fresh,
+  };
+}
+
+export async function computeBackupImportPreview(
+  envelope: GuaraBackupEnvelope,
+  existing: ExistingLocalSnapshot,
+): Promise<BackupImportPreview> {
+  const rawEnvelope = assertStrictKeys(envelope, ALLOWED_ENVELOPE_KEYS, 'backup');
+  if (rawEnvelope.format !== 'guara-backup') {
+    throw new Error('Formato de backup inválido. Esperado "guara-backup".');
+  }
+  if (rawEnvelope.schemaVersion !== 1) {
+    throw new Error('Versão de backup não suportada.');
+  }
+  if (rawEnvelope.accountScope !== 'local') {
+    throw new Error('Escopo de backup inválido para importação local.');
+  }
+
+  const rawData = assertStrictKeys(rawEnvelope.data, ALLOWED_DATA_KEYS, 'data');
+  const secretHits = findSecretKeysInValue(rawData);
+  if (secretHits.length > 0) {
+    throw new Error(`Campo sensível rejeitado por segurança: ${secretHits[0]}.`);
+  }
+
+  const checksumOk = await verifyBackupChecksum(envelope);
+  if (!checksumOk) {
+    throw new Error(
+      'A verificação de integridade (checksum) falhou. O arquivo pode ter sido alterado ou corrompido.',
+    );
+  }
+
+  const examResult = diffByKeys(
+    envelope.data.examProfiles,
+    new Set(existing.examProfiles.map((item) => item.id)),
+    new Set(),
+    undefined,
+    (item) => typeof item.name === 'string' && item.name.trim().length > 0,
+  );
+
+  const sessionResult = diffByKeys(
+    envelope.data.sessionLogs,
+    new Set(existing.sessionLogs.map((item) => item.id)),
+    new Set(existing.sessionLogs.map((item) => item.idempotencyKey)),
+    (item) => item.idempotencyKey,
+    (item) =>
+      Number.isInteger(item.totalQuestions) &&
+      item.totalQuestions > 0 &&
+      Number.isInteger(item.correctQuestions) &&
+      item.correctQuestions >= 0 &&
+      item.correctQuestions <= item.totalQuestions,
+  );
+
+  const xpResult = diffByKeys(
+    envelope.data.xpEvents,
+    new Set(existing.xpEvents.map((item) => item.id)),
+    new Set(existing.xpEvents.map((item) => item.idempotencyKey)),
+    (item) => item.idempotencyKey,
+    (item) => Number.isInteger(item.points) && item.points >= 0,
+  );
+
+  const profileAction: 'create' | 'update' | 'skip' = envelope.data.profile
+    ? existing.profile
+      ? 'update'
+      : 'create'
+    : 'skip';
+
+  const appearanceAction: 'apply' | 'skip' = envelope.data.appearance ? 'apply' : 'skip';
+
+  return {
+    envelope,
+    profile: { action: profileAction },
+    appearance: { action: appearanceAction },
+    examProfiles: examResult.diff,
+    sessionLogs: sessionResult.diff,
+    xpEvents: xpResult.diff,
+    totals: {
+      newItems:
+        examResult.diff.newItems +
+        sessionResult.diff.newItems +
+        xpResult.diff.newItems,
+      duplicateItems:
+        examResult.diff.duplicateItems +
+        sessionResult.diff.duplicateItems +
+        xpResult.diff.duplicateItems,
+      invalidItems:
+        examResult.diff.invalidItems +
+        sessionResult.diff.invalidItems +
+        xpResult.diff.invalidItems,
+    },
+    newRecords: {
+      examProfiles: examResult.fresh,
+      sessionLogs: sessionResult.fresh,
+      xpEvents: xpResult.fresh,
+    },
+  };
+}
