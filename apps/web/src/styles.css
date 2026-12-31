@@ -103,6 +103,14 @@
   background-color: var(--accent);
 }
 
+.guara-onboarding-progress-fill {
+  width: 100%;
+  transform-origin: left center;
+  transition-property: transform;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-snap);
+}
+
 .guara-popover {
   box-shadow: var(--shadow-popover);
   transform-origin: bottom left;

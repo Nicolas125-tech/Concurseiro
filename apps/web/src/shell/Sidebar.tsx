@@ -21,8 +21,10 @@ import {
   ACTIVE_EXAM_SETTING_KEY,
   DEFAULT_EXAM_OPTIONS,
   getAppSetting,
+  listExamProfiles,
   setAppSetting,
   storageAdapter,
+  type ExamOption,
 } from '../lib/storage-client';
 import { useAppearanceStore } from '../stores/appearance.store';
 import { useUiStore } from '../stores/ui.store';
@@ -67,19 +69,33 @@ export function Sidebar() {
 
   const theme = useAppearanceStore((state) => state.resolvedTheme);
   const toggleTheme = useAppearanceStore((state) => state.toggleResolvedTheme);
+  const [examOptions, setExamOptions] = useState<readonly ExamOption[]>(DEFAULT_EXAM_OPTIONS);
   const [selectedExam, setSelectedExam] = useState<string>('geral');
 
   useEffect(() => {
     let active = true;
-    void getAppSetting(storageAdapter, accountId, ACTIVE_EXAM_SETTING_KEY).then((saved) => {
-      if (active && saved) {
+    void Promise.all([
+      getAppSetting(storageAdapter, accountId, ACTIVE_EXAM_SETTING_KEY),
+      listExamProfiles(storageAdapter, accountId),
+    ]).then(([saved, profiles]) => {
+      if (!active) {
+        return;
+      }
+      const activeProfiles = profiles
+        .filter((profile) => profile.status === 'active')
+        .map((profile) => ({ id: profile.id, label: profile.name }));
+      const options = activeProfiles.length > 0 ? activeProfiles : DEFAULT_EXAM_OPTIONS;
+      setExamOptions(options);
+      if (saved && options.some((option) => option.id === saved)) {
         setSelectedExam(saved);
+      } else {
+        setSelectedExam(options[0]?.id ?? 'geral');
       }
     });
     return () => {
       active = false;
     };
-  }, [accountId]);
+  }, [accountId, location.pathname]);
 
   function handleThemeToggle() {
     toggleTheme();
@@ -128,7 +144,7 @@ export function Sidebar() {
               onChange={(event) => handleExamChange(event.target.value)}
               className="guara-native-select min-h-9 w-full px-2.5 text-sm font-medium"
             >
-              {DEFAULT_EXAM_OPTIONS.map((option) => (
+              {examOptions.map((option) => (
                 <option key={option.id} value={option.id}>
                   {option.label}
                 </option>
