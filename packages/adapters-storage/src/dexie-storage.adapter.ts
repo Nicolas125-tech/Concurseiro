@@ -23,6 +23,7 @@ import {
 } from './migrations';
 import {
   APPEND_ONLY_COLLECTIONS,
+  CANONICAL_KEY_COLLECTIONS,
   DEFAULT_STORAGE_DB_NAME,
   DOMAIN_COLLECTIONS,
   STORAGE_SCHEMA_VERSION,
@@ -295,15 +296,15 @@ export class DexieIndexedDbAdapter implements StoragePort {
       }
     }
 
-    if (name === 'questions') {
+    if (CANONICAL_KEY_COLLECTIONS.has(name)) {
       const canonicalKey = extractCanonicalKey(record);
-      if (canonicalKey) {
-        const existingQuestion = await table
+      if (canonicalKey && table.schema.idxByName['[accountId+canonicalKey]']) {
+        const existingByCanonical = await table
           .where('[accountId+canonicalKey]')
           .equals([record.accountId, canonicalKey])
           .first();
-        if (existingQuestion) {
-          const merged = { ...record, id: existingQuestion.id };
+        if (existingByCanonical) {
+          const merged = { ...record, id: existingByCanonical.id };
           await table.put(merged);
           return { ...merged };
         }

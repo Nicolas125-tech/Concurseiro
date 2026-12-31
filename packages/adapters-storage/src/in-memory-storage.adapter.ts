@@ -20,6 +20,7 @@ import {
 } from './migrations';
 import {
   APPEND_ONLY_COLLECTIONS,
+  CANONICAL_KEY_COLLECTIONS,
   DOMAIN_COLLECTIONS,
   STORAGE_SCHEMA_VERSION,
   assertDomainCollection,
@@ -148,7 +149,7 @@ export class InMemoryStorageAdapter implements StoragePort {
       }
     }
 
-    if (name === 'questions') {
+    if (CANONICAL_KEY_COLLECTIONS.has(name)) {
       const canonicalKey = extractCanonicalKey(record);
       if (canonicalKey) {
         for (const existing of table.values()) {
