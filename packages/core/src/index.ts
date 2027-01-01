@@ -22,3 +22,4 @@ export * from './world/index';
 export * from './study-plan/index';
 export * from './study-engine/index';
 export * from './error-notebook/index';
+export * from './flashcards/index';

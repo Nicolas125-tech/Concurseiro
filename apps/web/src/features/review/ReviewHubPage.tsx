@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, BookMarked, Layers, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { DueFlashcardsQueuePort } from '@guara/core';
 import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
 import { Badge, GuaraMascot, buttonVariants, cn } from '@guara/design-system';
@@ -12,6 +12,7 @@ import {
   errorNotebookQueryKeys,
   fetchUnifiedReviewQueueData,
 } from '../../lib/error-notebook-client';
+import { createDefaultDueFlashcardsQueuePort } from '../../lib/flashcards-client';
 import { storageAdapter } from '../../lib/storage-client';
 import {
   fetchActiveExamProfileId,
@@ -51,6 +52,10 @@ export function ReviewHubPage({
     queryFn: () => fetchActiveExamProfileId(storage, accountId),
   });
   const activeExamId = resolveEffectiveActiveExamId(profiles, storedExamId, storeActiveExamId);
+  const resolvedDueFlashcardsPort = useMemo(
+    () => dueFlashcardsPort ?? createDefaultDueFlashcardsQueuePort(storage, clock),
+    [dueFlashcardsPort, storage, clock],
+  );
 
   useEffect(() => {
     if (!activeExamId) {
@@ -93,7 +98,7 @@ export function ReviewHubPage({
         clock,
         accountId,
         examProfileId: activeExamId,
-        ...(dueFlashcardsPort ? { dueFlashcardsPort } : {}),
+        dueFlashcardsPort: resolvedDueFlashcardsPort,
       }),
   });
 

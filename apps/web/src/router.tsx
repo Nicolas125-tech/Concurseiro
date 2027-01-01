@@ -127,6 +127,9 @@ const LazyErrorNotebookPage = lazy(
 const LazyReviewNotFoundPage = lazy(
   () => import('./features/review/ReviewNotFoundPage'),
 );
+const LazyFlashcardsPage = lazy(
+  () => import('./features/flashcards/FlashcardsPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -468,8 +471,6 @@ const learnCatalogRoute = createRoute({
   component: () => <RoutePlaceholder route={learnCatalogMeta} />,
 });
 
-const flashcardsMeta = ROUTES_CATALOG.find((r) => r.path === '/revisar/flashcards')!;
-
 const reviewRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/revisar',
@@ -519,7 +520,16 @@ const reviewErrorsRoute = createRoute({
 const reviewFlashcardsRoute = createRoute({
   getParentRoute: () => reviewRoute,
   path: '/flashcards',
-  component: () => <RoutePlaceholder route={flashcardsMeta} />,
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.deckId === 'string' && search.deckId.trim().length > 0
+      ? { deckId: search.deckId.trim() }
+      : {}),
+  }),
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyFlashcardsPage />
+    </Suspense>
+  ),
 });
 
 const zenAliasRoutes = ZEN_ALIAS_REDIRECTS.map((alias) =>

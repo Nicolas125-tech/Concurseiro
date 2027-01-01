@@ -35,6 +35,10 @@ import {
   reviewErrorEntry,
   updateErrorEntry,
 } from '../../lib/error-notebook-client';
+import {
+  createDefaultErrorToFlashcardPort,
+  flashcardsQueryKeys,
+} from '../../lib/flashcards-client';
 import { storageAdapter } from '../../lib/storage-client';
 import {
   fetchActiveExamProfileId,
@@ -93,6 +97,12 @@ export function ErrorNotebookPage({
   const [actionError, setActionError] = useState<string | null>(null);
 
   const todayCivilDate = useMemo(() => getTodayCivilDate(clock), [clock]);
+  const resolvedErrorToFlashcardPort = useMemo(
+    () =>
+      errorToFlashcardPort ??
+      createDefaultErrorToFlashcardPort(storage, clock, idGenerator),
+    [errorToFlashcardPort, storage, clock, idGenerator],
+  );
 
   const { data: profiles = [] } = useQuery({
     queryKey: syllabusQueryKeys.examProfiles(accountId),
@@ -257,11 +267,14 @@ export function ErrorNotebookPage({
         clock,
         accountId,
         id: entry.id,
-        ...(errorToFlashcardPort ? { port: errorToFlashcardPort } : {}),
+        port: resolvedErrorToFlashcardPort,
       });
       setFeedbackById((prev) => ({ ...prev, [entry.id]: result.message }));
       if (result.ok) {
-        await invalidateAll();
+        await Promise.all([
+          invalidateAll(),
+          queryClient.invalidateQueries({ queryKey: flashcardsQueryKeys.all(accountId) }),
+        ]);
       }
     } finally {
       setActionBusyId(null);

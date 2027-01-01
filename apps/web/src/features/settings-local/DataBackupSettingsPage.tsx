@@ -183,6 +183,53 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
             })),
           }
         : {}),
+      ...(dto.data.flashcardDecks
+        ? {
+            flashcardDecks: dto.data.flashcardDecks.map((item) => ({
+              id: item.id,
+              accountId: item.accountId,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              ...(item.deletedAt !== undefined ? { deletedAt: item.deletedAt } : {}),
+              revision: item.revision,
+              name: item.name,
+              ...(item.description !== undefined ? { description: item.description } : {}),
+              ...(item.subjectId !== undefined ? { subjectId: item.subjectId } : {}),
+              ...(item.topicId !== undefined ? { topicId: item.topicId } : {}),
+            })),
+          }
+        : {}),
+      ...(dto.data.flashcards
+        ? {
+            flashcards: dto.data.flashcards.map((item) => ({
+              id: item.id,
+              accountId: item.accountId,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              ...(item.deletedAt !== undefined ? { deletedAt: item.deletedAt } : {}),
+              revision: item.revision,
+              deckId: item.deckId,
+              ...(item.subjectId !== undefined ? { subjectId: item.subjectId } : {}),
+              ...(item.topicId !== undefined ? { topicId: item.topicId } : {}),
+              front: item.front,
+              back: item.back,
+              sm2: {
+                repetitions: item.sm2.repetitions,
+                intervalDays: item.sm2.intervalDays,
+                easeFactor: item.sm2.easeFactor,
+                nextReviewDate: item.sm2.nextReviewDate,
+                ...(item.sm2.lastReviewedAt !== undefined
+                  ? { lastReviewedAt: item.sm2.lastReviewedAt }
+                  : {}),
+              },
+              nextReviewDate: item.nextReviewDate ?? item.sm2.nextReviewDate,
+              ...(item.sourceErrorEntryId !== undefined
+                ? { sourceErrorEntryId: item.sourceErrorEntryId }
+                : {}),
+              idempotencyKey: item.idempotencyKey,
+            })),
+          }
+        : {}),
       ...(dto.data.appearance
         ? { appearance: toCoreAppearance(dto.data.appearance) }
         : {}),
@@ -303,6 +350,8 @@ export function DataBackupSettingsPage({
         ...(existing.studyBlocks ? { studyBlocks: existing.studyBlocks } : {}),
         ...(existing.questionAttempts ? { questionAttempts: existing.questionAttempts } : {}),
         ...(existing.questionReports ? { questionReports: existing.questionReports } : {}),
+        ...(existing.flashcardDecks ? { flashcardDecks: existing.flashcardDecks } : {}),
+        ...(existing.flashcards ? { flashcards: existing.flashcards } : {}),
       });
 
       setPreview(computedPreview);
@@ -520,6 +569,37 @@ export function DataBackupSettingsPage({
                     novos ·{' '}
                     <span data-testid="preview-reports-dup">
                       {preview.questionReports.duplicateItems}
+                    </span>{' '}
+                    duplicados
+                  </dd>
+                </div>
+              ) : null}
+              {preview.flashcardDecks.newItems > 0 ||
+              preview.flashcardDecks.duplicateItems > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Baralhos de flashcards</dt>
+                  <dd className="font-mono tabular text-foreground">
+                    <span data-testid="preview-flashcard-decks-new">
+                      {preview.flashcardDecks.newItems}
+                    </span>{' '}
+                    novos ·{' '}
+                    <span data-testid="preview-flashcard-decks-dup">
+                      {preview.flashcardDecks.duplicateItems}
+                    </span>{' '}
+                    duplicados
+                  </dd>
+                </div>
+              ) : null}
+              {preview.flashcards.newItems > 0 || preview.flashcards.duplicateItems > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Flashcards</dt>
+                  <dd className="font-mono tabular text-foreground">
+                    <span data-testid="preview-flashcards-new">
+                      {preview.flashcards.newItems}
+                    </span>{' '}
+                    novos ·{' '}
+                    <span data-testid="preview-flashcards-dup">
+                      {preview.flashcards.duplicateItems}
                     </span>{' '}
                     duplicados
                   </dd>

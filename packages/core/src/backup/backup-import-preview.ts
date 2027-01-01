@@ -10,6 +10,12 @@ import {
   type ErrorEntry,
 } from '../error-notebook/error-notebook.types';
 import {
+  isValidFlashcardDeckRecord,
+  isValidFlashcardRecord,
+  type Flashcard,
+  type FlashcardDeck,
+} from '../flashcards/flashcards.types';
+import {
   isValidMockExamFormat,
   isValidMockExamMode,
   isValidMockExamStatus,
@@ -43,6 +49,8 @@ const ALLOWED_DATA_KEYS = new Set([
   'questionReports',
   'mockExamRuns',
   'errorEntries',
+  'flashcardDecks',
+  'flashcards',
   'appearance',
 ]);
 
@@ -56,6 +64,8 @@ export interface ExistingLocalSnapshot {
   readonly questionReports?: readonly QuestionReport[];
   readonly mockExamRuns?: readonly MockExamRun[];
   readonly errorEntries?: readonly ErrorEntry[];
+  readonly flashcardDecks?: readonly FlashcardDeck[];
+  readonly flashcards?: readonly Flashcard[];
 }
 
 export interface BackupImportCollectionDiff {
@@ -80,6 +90,8 @@ export interface BackupImportPreview {
   readonly questionReports: BackupImportCollectionDiff;
   readonly mockExamRuns: BackupImportCollectionDiff;
   readonly errorEntries: BackupImportCollectionDiff;
+  readonly flashcardDecks: BackupImportCollectionDiff;
+  readonly flashcards: BackupImportCollectionDiff;
   readonly totals: BackupImportCollectionDiff;
   readonly newRecords: {
     readonly examProfiles: readonly ExamProfileRecord[];
@@ -90,6 +102,8 @@ export interface BackupImportPreview {
     readonly questionReports: readonly QuestionReport[];
     readonly mockExamRuns: readonly MockExamRun[];
     readonly errorEntries: readonly ErrorEntry[];
+    readonly flashcardDecks: readonly FlashcardDeck[];
+    readonly flashcards: readonly Flashcard[];
   };
 }
 
@@ -279,6 +293,22 @@ export async function computeBackupImportPreview(
     (item) => isValidErrorEntryRecord(item),
   );
 
+  const flashcardDecksResult = diffByKeys(
+    envelope.data.flashcardDecks ?? [],
+    new Set((existing.flashcardDecks ?? []).map((item) => item.id)),
+    new Set(),
+    undefined,
+    (item) => isValidFlashcardDeckRecord(item),
+  );
+
+  const flashcardsResult = diffByKeys(
+    envelope.data.flashcards ?? [],
+    new Set((existing.flashcards ?? []).map((item) => item.id)),
+    new Set((existing.flashcards ?? []).map((item) => item.idempotencyKey)),
+    (item) => item.idempotencyKey,
+    (item) => isValidFlashcardRecord(item),
+  );
+
   const profileAction: 'create' | 'update' | 'skip' = envelope.data.profile
     ? existing.profile
       ? 'update'
@@ -299,6 +329,8 @@ export async function computeBackupImportPreview(
     questionReports: reportsResult.diff,
     mockExamRuns: mockExamsResult.diff,
     errorEntries: errorEntriesResult.diff,
+    flashcardDecks: flashcardDecksResult.diff,
+    flashcards: flashcardsResult.diff,
     totals: {
       newItems:
         examResult.diff.newItems +
@@ -308,7 +340,9 @@ export async function computeBackupImportPreview(
         attemptsResult.diff.newItems +
         reportsResult.diff.newItems +
         mockExamsResult.diff.newItems +
-        errorEntriesResult.diff.newItems,
+        errorEntriesResult.diff.newItems +
+        flashcardDecksResult.diff.newItems +
+        flashcardsResult.diff.newItems,
       duplicateItems:
         examResult.diff.duplicateItems +
         sessionResult.diff.duplicateItems +
@@ -317,7 +351,9 @@ export async function computeBackupImportPreview(
         attemptsResult.diff.duplicateItems +
         reportsResult.diff.duplicateItems +
         mockExamsResult.diff.duplicateItems +
-        errorEntriesResult.diff.duplicateItems,
+        errorEntriesResult.diff.duplicateItems +
+        flashcardDecksResult.diff.duplicateItems +
+        flashcardsResult.diff.duplicateItems,
       invalidItems:
         examResult.diff.invalidItems +
         sessionResult.diff.invalidItems +
@@ -326,7 +362,9 @@ export async function computeBackupImportPreview(
         attemptsResult.diff.invalidItems +
         reportsResult.diff.invalidItems +
         mockExamsResult.diff.invalidItems +
-        errorEntriesResult.diff.invalidItems,
+        errorEntriesResult.diff.invalidItems +
+        flashcardDecksResult.diff.invalidItems +
+        flashcardsResult.diff.invalidItems,
     },
     newRecords: {
       examProfiles: examResult.fresh,
@@ -337,6 +375,8 @@ export async function computeBackupImportPreview(
       questionReports: reportsResult.fresh,
       mockExamRuns: mockExamsResult.fresh,
       errorEntries: errorEntriesResult.fresh,
+      flashcardDecks: flashcardDecksResult.fresh,
+      flashcards: flashcardsResult.fresh,
     },
   };
 }

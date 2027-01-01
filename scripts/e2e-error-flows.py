@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 90, snapshot_db["version"]
+                assert snapshot_db["version"] == 100, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 90, nic58_db_counts
+                assert nic58_db_counts["version"] == 100, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 90, nic60_db_ver
+                    assert nic60_db_ver["version"] == 100, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3570,7 +3570,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic62_db_ver == {
-                        "version": 90,
+                        "version": 100,
                         "hasAttempts": True,
                         "hasReports": True,
                     }, nic62_db_ver
@@ -4591,7 +4591,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic64_db_info == {"version": 90, "hasMockRuns": True}, nic64_db_info
+                    assert nic64_db_info == {"version": 100, "hasMockRuns": True}, nic64_db_info
 
                     # Flow A: Cebraspe + Prova real em T-25 -> T-26 -> T-27
                     page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
@@ -4933,7 +4933,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic65_db_info == {"version": 90, "hasErrorEntries": True}, nic65_db_info
+                    assert nic65_db_info == {"version": 100, "hasErrorEntries": True}, nic65_db_info
 
                     page.goto(f"{base_url}/revisar/erros", wait_until="networkidle")
                     page.get_by_text("Questão importada da caixa de simulados sobre revogação.").wait_for()
@@ -4988,7 +4988,7 @@ def run_suite() -> dict[str, Any]:
                     page.get_by_text("Li apressadamente o enunciado sobre competência.").wait_for()
                     assert page.get_by_text("Confundi efeitos de anulação administrativa.").count() == 0
                     page.get_by_role("button", name="Converter em flashcard").click()
-                    page.get_by_text("A conversão automática para flashcards ainda não está ativa").wait_for()
+                    page.get_by_text('Flashcard criado no baralho "Cartões de Erros".').wait_for()
                     page.reload(wait_until="networkidle")
                     page.get_by_text("Li apressadamente o enunciado sobre competência.").wait_for()
 
@@ -5018,17 +5018,18 @@ def run_suite() -> dict[str, Any]:
 
                     force_error_due_today()
 
-                    # Confirmar DueReviewsSummaryPort refletindo 1 item vencido em Hoje (T-18)
+                    # Confirmar DueReviewsSummaryPort refletindo 1 erro + 1 flashcard convertido em Hoje (T-18)
                     page.goto(f"{base_url}/hoje", wait_until="networkidle")
-                    page.get_by_text("1 item vencido para começar").wait_for()
+                    page.get_by_text("2 itens vencidos para começar").wait_for()
 
                     # Abrir T-29 (/revisar)
                     page.goto(f"{base_url}/revisar", wait_until="networkidle")
                     page.get_by_text("1 erro no ciclo 1/3/7d").wait_for()
+                    page.get_by_text("1 flashcard vencido").wait_for()
                     t29_ov = check_nic64_overflow(page, "nic65_t29")
                     assert_strict_world_copy(page, "nic65_t29")
 
-                    # Executar 3 acertos seguidos em T-30 (Zen mode, 1 único timer)
+                    # Executar 3 acertos seguidos em T-30 (Zen mode, 1 único timer) + avaliação SM-2 do flashcard convertido na 1ª rodada
                     for step_hit in (1, 2, 3):
                         if step_hit > 1:
                             force_error_due_today()
@@ -5048,6 +5049,24 @@ def run_suite() -> dict[str, Any]:
                             note_el.press("Space")
                             assert page.get_by_text("Li apressadamente o enunciado sobre competência.").is_visible()
                         page.get_by_role("button", name="Acertei").click()
+                        if step_hit == 1:
+                            # 2º item é o flashcard convertido do erro (reutilizando FlashcardFlipCard em T-30)
+                            page.get_by_test_id("flashcard-flip-card").wait_for()
+                            zen_main_text = page.inner_text("main")
+                            for stale_notice in (
+                                "Acerto registrado",
+                                "Item concluído",
+                                "Ciclo reiniciado",
+                            ):
+                                assert stale_notice not in zen_main_text, (
+                                    f"Aviso residual visível no próximo item de T-30: {stale_notice!r}"
+                                )
+                            assert page.get_by_test_id("flashcard-back-face").get_attribute("aria-hidden") == "true"
+                            page.keyboard.press("Space")
+                            page.wait_for_function(
+                                "() => document.querySelector('[data-testid=\"flashcard-back-face\"]')?.getAttribute('aria-hidden') === 'false'"
+                            )
+                            page.keyboard.press("3")
                         page.get_by_test_id("guided-review-summary").wait_for()
 
                     # Verificar no IndexedDB que o item graduou (status === 'graduated') e saiu da fila
@@ -5189,6 +5208,341 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic65,
                     }
                     ctx_nic65_err.close()
+
+                    # 32. NIC-66 fluxo feliz: Dexie v10, T-31 CRUD de baralho + 2 cartões + edição + reload + flip 3D GPU-only (Espaço + 80ms reduced-motion) + 1–4 SM-2 + sm2_daily_limit em T-29/T-18
+                    ctx_nic66 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic66.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    nic66_db_info = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const out = {
+                              version: db.version,
+                              hasDecks: db.objectStoreNames.contains('flashcard_decks'),
+                              hasCards: db.objectStoreNames.contains('flashcards'),
+                            };
+                            db.close();
+                            resolve(out);
+                          };
+                        })"""
+                    )
+                    assert nic66_db_info == {
+                        "version": 100,
+                        "hasDecks": True,
+                        "hasCards": True,
+                    }, nic66_db_info
+
+                    page.goto(f"{base_url}/revisar/flashcards", wait_until="networkidle")
+                    page.get_by_role("heading", name="Baralhos de Flashcards").wait_for()
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    t31_light_h1 = measure_contrast(page, "h1")
+                    assert (t31_light_h1["ratio"] or 0) >= 4.5, t31_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(100)
+                    t31_dark_h1 = measure_contrast(page, "h1")
+                    assert (t31_dark_h1["ratio"] or 0) >= 4.5, t31_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    t31_empty_ov = check_nic64_overflow(page, "nic66_t31_empty")
+                    assert_strict_world_copy(page, "nic66_t31_empty")
+
+                    # Criar baralho e 2 cartões
+                    page.get_by_role("button", name="Criar baralho").first.click()
+                    deck_dlg = page.get_by_role("dialog", name="Criar baralho")
+                    deck_dlg.wait_for()
+                    deck_dlg.get_by_label("Nome do baralho").fill("Direito Administrativo")
+                    deck_dlg.get_by_label("Descrição (opcional)").fill("Atos e poderes")
+                    deck_dlg.get_by_role("button", name="Salvar baralho").click()
+                    deck_dlg.wait_for(state="detached", timeout=5000)
+
+                    page.get_by_role("button", name="Abrir baralho").click()
+                    page.get_by_text("Nenhum cartão neste baralho").wait_for()
+
+                    for front_txt, back_txt in (
+                        ("O que é autoexecutoriedade?", "Execução direta sem ordem judicial prévia."),
+                        ("Qual efeito tem a revogação?", "Efeitos prospectivos (ex nunc) por mérito."),
+                    ):
+                        page.get_by_role("button", name="Adicionar cartão").first.click()
+                        card_dlg = page.get_by_role("dialog", name="Adicionar cartão")
+                        card_dlg.wait_for()
+                        card_dlg.get_by_label("Frente").fill(front_txt)
+                        card_dlg.get_by_label("Verso").fill(back_txt)
+                        card_dlg.get_by_role("button", name="Salvar cartão").click()
+                        card_dlg.wait_for(state="detached", timeout=5000)
+
+                    # Editar 1 cartão e recarregar para validar persistência
+                    page.get_by_role("button", name="Editar", exact=True).first.click()
+                    edit_card_dlg = page.get_by_role("dialog", name="Editar cartão")
+                    edit_card_dlg.wait_for()
+                    edit_card_dlg.get_by_label("Frente").fill("O que é autoexecutoriedade dos atos?")
+                    edit_card_dlg.get_by_role("button", name="Salvar alterações").click()
+                    edit_card_dlg.wait_for(state="detached", timeout=5000)
+
+                    page.reload(wait_until="networkidle")
+                    page.get_by_text("O que é autoexecutoriedade dos atos?").wait_for()
+                    page.get_by_text("Qual efeito tem a revogação?").wait_for()
+                    t31_deck_ov = check_nic64_overflow(page, "nic66_t31_deck")
+                    t31_header_bounds: dict[str, list[dict[str, float | str]]] = {}
+                    for vp_width in (480, 360, 320):
+                        page.set_viewport_size({"width": vp_width, "height": 800})
+                        page.wait_for_timeout(80)
+                        deck_header = page.locator("main header").first
+                        vp_measured: list[dict[str, float | str]] = []
+                        for btn_label in (
+                            "Revisar agora",
+                            "Adicionar cartão",
+                            "Editar baralho",
+                            "Excluir baralho",
+                        ):
+                            btn = deck_header.get_by_role("button", name=btn_label)
+                            box = btn.bounding_box()
+                            assert box is not None, (
+                                f"[nic66_t31_deck] Botão {btn_label!r} sem boundingBox em {vp_width}px"
+                            )
+                            assert box["x"] >= 0 and box["x"] + box["width"] <= vp_width, (
+                                f"[nic66_t31_deck] Botão {btn_label!r} recortado em {vp_width}px: {box}"
+                            )
+                            vp_measured.append(
+                                {
+                                    "label": btn_label,
+                                    "x": round(box["x"], 2),
+                                    "y": round(box["y"], 2),
+                                    "width": round(box["width"], 2),
+                                    "right": round(box["x"] + box["width"], 2),
+                                }
+                            )
+                        t31_header_bounds[str(vp_width)] = vp_measured
+                    page.set_viewport_size({"width": 1280, "height": 800})
+                    page.wait_for_timeout(60)
+                    assert_strict_world_copy(page, "nic66_t31_deck")
+
+                    # Iniciar revisão em T-31 e validar flip 3D GPU-only + 80ms reduced-motion
+                    page.get_by_role("button", name="Revisar agora").click()
+                    flip_card = page.get_by_test_id("flashcard-flip-card")
+                    flip_card.wait_for()
+                    flip_style = page.evaluate(
+                        """() => {
+                          const card = document.querySelector('[data-testid="flashcard-flip-card"]');
+                          const face = document.querySelector('[data-testid="flashcard-front-face"]');
+                          const cs = getComputedStyle(card);
+                          const fs = getComputedStyle(face);
+                          return {
+                            transformStyle: cs.transformStyle,
+                            transitionProp: cs.transitionProperty,
+                            backface: fs.backfaceVisibility,
+                          };
+                        }"""
+                    )
+                    assert flip_style["transformStyle"] == "preserve-3d", flip_style
+                    assert flip_style["backface"] == "hidden", flip_style
+                    assert "all" not in flip_style["transitionProp"], flip_style
+
+                    # Ativar reduced-motion e confirmar fade 80ms (0.08s)
+                    page.evaluate("() => { document.documentElement.dataset.reducedMotion = 'true'; }")
+                    reduced_flip_dur = page.evaluate(
+                        "() => getComputedStyle(document.querySelector('[data-testid=\"flashcard-flip-card\"]')).transitionDuration"
+                    )
+                    assert reduced_flip_dur in ("0.08s", "80ms"), reduced_flip_dur
+
+                    # Virar com Espaço, validar aria-pressed e aria-hidden
+                    assert page.get_by_test_id("flashcard-front-face").get_attribute("aria-hidden") == "false"
+                    assert page.get_by_test_id("flashcard-back-face").get_attribute("aria-hidden") == "true"
+                    page.keyboard.press("Space")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"flashcard-flip-card\"]')?.getAttribute('data-flipped') === 'true'"
+                    )
+                    assert page.get_by_role("button", name="Mostrar frente").get_attribute("aria-pressed") == "true"
+                    assert page.get_by_test_id("flashcard-front-face").get_attribute("aria-hidden") == "true"
+                    assert page.get_by_test_id("flashcard-back-face").get_attribute("aria-hidden") == "false"
+
+                    # Avaliar 1º cartão com tecla 4 (Fácil -> +4d, ef > 2.5) e recarregar
+                    page.keyboard.press("4")
+                    page.get_by_text("Cartão 2 de 2").wait_for()
+                    page.reload(wait_until="networkidle")
+                    # Verificar no IndexedDB que cartão 1 já foi gravado com intervalDays=4 e ef > 2.5
+                    sm2_check = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('flashcards', 'readonly');
+                            const all = tx.objectStore('flashcards').getAll();
+                            all.onsuccess = () => {
+                              const rated = all.result.find(c => c.front.includes('autoexecutoriedade'));
+                              db.close();
+                              resolve(rated ? { interval: rated.sm2.intervalDays, ef: rated.sm2.easeFactor, rep: rated.sm2.repetitions } : null);
+                            };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert sm2_check == {"interval": 4, "ef": 2.6, "rep": 1}, sm2_check
+
+                    # Avaliar 2º cartão com Bom (tecla 3) e verificar T-29 com 0 vencidos
+                    page.get_by_role("button", name="Revisar agora").click()
+                    page.keyboard.press("Space")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"flashcard-flip-card\"]')?.getAttribute('data-flipped') === 'true'"
+                    )
+                    page.keyboard.press("3")
+                    page.get_by_test_id("flashcards-review-summary").wait_for()
+
+                    page.goto(f"{base_url}/revisar", wait_until="networkidle")
+                    page.get_by_text("Tudo revisado hoje").wait_for()
+
+                    # Testar limite diário sm2_daily_limit = 1 com 3 cartões novos -> T-29 exibe apenas 1 flashcard vencido
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const today = nowIso.slice(0, 10);
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['flashcard_decks', 'flashcards', 'app_settings'], 'readwrite');
+                            tx.objectStore('flashcard_decks').put({
+                              id: 'deck-limit-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'Limite SM-2',
+                            });
+                            [1, 2, 3].forEach((n) => {
+                              tx.objectStore('flashcards').put({
+                                id: `fc-lim-${n}`, accountId: 'local', createdAt: `2027-01-01T0${n}:00:00.000Z`,
+                                updatedAt: nowIso, deletedAt: null, revision: 1, deckId: 'deck-limit-e2e',
+                                front: `Novo cartão ${n}`, back: `Resposta ${n}`,
+                                sm2: { repetitions: 0, intervalDays: 0, easeFactor: 2.5, nextReviewDate: today },
+                                nextReviewDate: today, idempotencyKey: `lim-e2e:${n}`,
+                              });
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-sm2-lim', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'sm2_daily_limit', value: '1',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.goto(f"{base_url}/revisar", wait_until="networkidle")
+                    page.get_by_text("1 flashcard vencido").wait_for()
+
+                    results["scenarios"]["nic66_flashcards_happy"] = {
+                        "status": "PASS",
+                        "dbInfo": nic66_db_info,
+                        "flipStyle": flip_style,
+                        "reducedMotionFlipDuration": reduced_flip_dur,
+                        "sm2RatedCard": sm2_check,
+                        "sm2DailyLimitRespected": True,
+                        "t31ContrastLightH1": t31_light_h1["ratio"],
+                        "t31ContrastDarkH1": t31_dark_h1["ratio"],
+                        "overflowPx": {"empty": t31_empty_ov, "deck": t31_deck_ov},
+                        "deckHeaderButtonBounds": t31_header_bounds,
+                    }
+                    ctx_nic66.close()
+
+                    # 33. NIC-66 matriz de erros (§7: vazios, role=alert único preservando texto, sm2 corrompido normalizado sem NaN, exclusão cancelada, atalhos ignorados em inputs, ?deckId=nao-existe)
+                    ctx_nic66_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic66_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # 7.1 Estado vazio sem baralhos
+                    page.goto(f"{base_url}/revisar/flashcards", wait_until="networkidle")
+                    page.get_by_test_id("flashcards-empty-state").wait_for()
+                    assert page.locator('img[alt]').count() >= 1
+
+                    # 7.2 Validação dos modais com role="alert" único preservando texto + atalhos ignorados
+                    page.get_by_role("button", name="Criar baralho").first.click()
+                    d_dlg = page.get_by_role("dialog", name="Criar baralho")
+                    d_dlg.wait_for()
+                    d_name = d_dlg.get_by_label("Nome do baralho")
+                    d_name.fill(" ")
+                    d_name.press("Space")
+                    d_name.press("1")
+                    d_dlg.get_by_role("button", name="Salvar baralho").click()
+                    assert d_dlg.locator('[role="alert"]').count() == 1
+                    assert d_name.input_value() == "  1"
+                    assert page.url.endswith("/revisar/flashcards")
+                    d_name.fill("Baralho Protegido")
+                    d_dlg.get_by_role("button", name="Salvar baralho").click()
+                    d_dlg.wait_for(state="detached", timeout=5000)
+
+                    page.get_by_role("button", name="Abrir baralho").click()
+                    page.get_by_test_id("flashcards-empty-deck").wait_for()
+                    page.get_by_role("button", name="Adicionar cartão").first.click()
+                    c_dlg = page.get_by_role("dialog", name="Adicionar cartão")
+                    c_dlg.wait_for()
+                    c_front = c_dlg.get_by_label("Frente")
+                    c_front.fill("Frente preservada 123")
+                    c_front.press("Space")
+                    c_dlg.get_by_role("button", name="Salvar cartão").click()
+                    assert c_dlg.locator('[role="alert"]').count() == 1
+                    assert c_front.input_value() == "Frente preservada 123 "
+                    c_dlg.get_by_label("Verso").fill("Verso preservado")
+                    c_dlg.get_by_role("button", name="Salvar cartão").click()
+                    c_dlg.wait_for(state="detached", timeout=5000)
+
+                    # 7.3 Storage corrompido (sm2 inválido / easeFactor NaN) -> normalização defensiva sem NaN
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['flashcard_decks', 'flashcards'], 'readwrite');
+                            const allDecks = tx.objectStore('flashcard_decks').getAll();
+                            allDecks.onsuccess = () => {
+                              const targetDeck = allDecks.result[0];
+                              tx.objectStore('flashcards').put({
+                                id: 'fc-corrupt-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                deletedAt: null, revision: 1, deckId: targetDeck.id,
+                                front: 'Cartão recuperado', back: 'Resposta recuperada com segurança',
+                                sm2: { repetitions: -5, intervalDays: NaN, easeFactor: NaN, nextReviewDate: 'invalida' },
+                                nextReviewDate: 'invalida', idempotencyKey: 'corrupt-fc:e2e',
+                              });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("flashcards-normalized-notice").wait_for()
+                    page.get_by_text("Cartão recuperado").wait_for()
+                    assert "EF 2,50" in page.inner_text("main")
+                    assert "NaN" not in page.inner_text("main")
+
+                    # 7.4 Cancelar exclusão de baralho mantém todos os cartões intactos
+                    page.get_by_role("button", name="Excluir baralho").click()
+                    del_dlg = page.get_by_role("dialog", name="Excluir baralho?")
+                    del_dlg.wait_for()
+                    del_dlg.get_by_role("button", name="Cancelar").click()
+                    del_dlg.wait_for(state="detached", timeout=5000)
+                    assert page.get_by_text("Frente preservada 123").is_visible()
+                    assert page.get_by_text("Cartão recuperado").is_visible()
+
+                    # 7.5 Fallback limpo para ?deckId=nao-existe
+                    page.goto(f"{base_url}/revisar/flashcards?deckId=nao-existe", wait_until="networkidle")
+                    page.get_by_test_id("flashcards-not-found").wait_for()
+                    assert page.get_by_role("link", name="Voltar para Flashcards").get_attribute("href") == "/revisar/flashcards"
+                    err_ov_nic66 = check_nic64_overflow(page, "nic66_error_matrix")
+                    assert_strict_world_copy(page, "nic66_error_matrix")
+
+                    results["scenarios"]["nic66_flashcards_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyStatesVerified": True,
+                        "invalidDialogsSingleAlertPreservedText": True,
+                        "corruptedSm2NormalizedNoNan": True,
+                        "cancelDeletePreservedAllCards": True,
+                        "invalidDeckIdFallbackVerified": True,
+                        "shortcutsIgnoredInInputs": True,
+                        "overflowPx": err_ov_nic66,
+                    }
+                    ctx_nic66_err.close()
             finally:
                 browser.close()
     finally:

@@ -14,6 +14,7 @@ import {
 } from './question-session.schema';
 import { MockExamRunSchema } from './mock-exam.schema';
 import { ErrorEntrySchema } from './error-notebook.schema';
+import { FlashcardDeckSchema, FlashcardSchema } from './flashcards.schema';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -143,6 +144,8 @@ export const GuaraBackupDataSchema = z
     questionReports: z.array(QuestionReportRecordSchema).optional(),
     mockExamRuns: z.array(MockExamRunSchema).optional(),
     errorEntries: z.array(ErrorEntrySchema).optional(),
+    flashcardDecks: z.array(FlashcardDeckSchema).optional(),
+    flashcards: z.array(FlashcardSchema).optional(),
     appearance: BackupAppearanceSchema.optional(),
   })
   .strict();
