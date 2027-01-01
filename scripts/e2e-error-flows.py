@@ -42,6 +42,8 @@ def load_forbidden_regexes() -> list[tuple[str, re.Pattern[str]]]:
 
 
 class SpaHandler(http.server.SimpleHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def do_GET(self) -> None:
         request_path = self.path.split("?", 1)[0].split("#", 1)[0]
         candidate = (DIST_DIR / request_path.lstrip("/")).resolve()
@@ -59,12 +61,17 @@ class SpaHandler(http.server.SimpleHTTPRequestHandler):
         return
 
 
+class EphemeralSpaServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    request_queue_size = 64
+
+
 def start_ephemeral_server() -> tuple[socketserver.TCPServer, str]:
     if not (DIST_DIR / "index.html").is_file():
         raise FileNotFoundError(f"apps/web/dist/index.html not found at {DIST_DIR}")
     handler = functools.partial(SpaHandler, directory=str(DIST_DIR))
-    socketserver.TCPServer.allow_reuse_address = True
-    server = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    server = EphemeralSpaServer(("127.0.0.1", 0), handler)
     port = server.server_address[1]
     assert port not in (5173, 4175), f"Unexpected reserved port selected: {port}"
     thread = threading.Thread(target=server.serve_forever, daemon=True)
@@ -1820,6 +1827,307 @@ def run_suite() -> dict[str, Any]:
                     "notFoundRoutes": {"t34": "PASS", "t35": "PASS"},
                 }
                 ctx_nic58_err.close()
+
+                # 14. NIC-75 (Mundo: T-41, T-43, T-45) fluxo feliz, estado vazio, contraste Ocre-Cerrado, overflow e AC-88
+                strict_world_forbidden = re.compile(
+                    r"\b(Onda(\s+[123])?|protótipo|placeholder|mock|demonstração|amostra|REQ-|AC-|NIC-|BYOK|sandbox)\b",
+                    re.IGNORECASE,
+                )
+
+                def assert_strict_world_copy(target_page: Page, label: str) -> None:
+                    assert_no_forbidden_copy(target_page, forbidden_patterns, label)
+                    body_text = target_page.inner_text("body")
+                    match = strict_world_forbidden.search(body_text)
+                    if match:
+                        raise AssertionError(
+                            f"[{label}] Termo proibido estrito visivel em Mundo: {match.group(0)!r}"
+                        )
+
+                def check_world_overflow(target_page: Page, label: str) -> dict[str, int]:
+                    ov_map: dict[str, int] = {}
+                    for width in (1280, 360, 320):
+                        target_page.set_viewport_size({"width": width, "height": 800})
+                        target_page.wait_for_timeout(80)
+                        ov = max(
+                            0,
+                            target_page.evaluate(
+                                "document.documentElement.scrollWidth - window.innerWidth"
+                            ),
+                        )
+                        ov_map[str(width)] = ov
+                        assert ov == 0, f"Overflow {ov}px em {label} ({width}px)"
+                    target_page.set_viewport_size({"width": 1280, "height": 800})
+                    return ov_map
+
+                ctx_nic75 = browser.new_context(viewport={"width": 1280, "height": 800})
+                page = ctx_nic75.new_page()
+                attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                enter_local_mode(page, base_url)
+
+                # T-41 Radar de Concursos
+                page.goto(f"{base_url}/mundo", wait_until="networkidle")
+                page.get_by_role("heading", name="Mundo", exact=True).wait_for()
+                assert page.get_by_role("tablist", name="Áreas de Mundo").is_visible()
+                assert (
+                    page.get_by_role("tab", name="Radar de Concursos").get_attribute(
+                        "aria-selected"
+                    )
+                    == "true"
+                )
+                radar_alt = page.locator("main").get_by_role("img").get_attribute("alt") or ""
+                assert 0 < len(radar_alt) <= 125, radar_alt
+                assert_strict_world_copy(page, "t41_radar")
+                t41_ov = check_world_overflow(page, "t41_radar")
+
+                # Navegacao por teclado nas abas
+                page.get_by_role("tab", name="Radar de Concursos").focus()
+                page.keyboard.press("ArrowRight")
+                assert page.evaluate("document.activeElement?.textContent?.trim()") == "Atualidades"
+                page.keyboard.press("End")
+                assert page.evaluate("document.activeElement?.textContent?.trim()") == "Minhas Provas"
+                page.keyboard.press("Home")
+                assert (
+                    page.evaluate("document.activeElement?.textContent?.trim()")
+                    == "Radar de Concursos"
+                )
+
+                # T-43 Atualidades
+                page.get_by_role("tab", name="Atualidades").click()
+                page.wait_for_url("**/mundo/atualidades")
+                page.get_by_role("heading", name="Atualidades", exact=True).wait_for()
+                assert (
+                    page.get_by_role("tab", name="Atualidades").get_attribute("aria-selected")
+                    == "true"
+                )
+                news_alt = page.locator("main").get_by_role("img").get_attribute("alt") or ""
+                assert 0 < len(news_alt) <= 125, news_alt
+                assert_strict_world_copy(page, "t43_atualidades")
+                t43_ov = check_world_overflow(page, "t43_atualidades")
+
+                # T-45 Minhas Provas (estado vazio)
+                page.get_by_role("link", name="Ir para Minhas Provas").click()
+                page.wait_for_url("**/mundo/minhas-provas")
+                page.get_by_role("heading", name="Nenhuma prova cadastrada").wait_for()
+                assert (
+                    page.get_by_role("tab", name="Minhas Provas").get_attribute("aria-selected")
+                    == "true"
+                )
+                empty_alt = page.locator("main").get_by_role("img").get_attribute("alt") or ""
+                assert 0 < len(empty_alt) <= 125, empty_alt
+                assert (
+                    page.get_by_role("link", name="Cadastrar minha prova").get_attribute("href")
+                    == "/config/concursos"
+                )
+                assert_strict_world_copy(page, "t45_empty")
+                t45_empty_ov = check_world_overflow(page, "t45_empty")
+
+                # Semeia provas com datas relativas ao dia UTC atual para determinismo
+                page.evaluate(
+                    """() => new Promise((resolve, reject) => {
+                      function addDays(offset) {
+                        const now = new Date();
+                        const base = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + offset);
+                        return new Date(base).toISOString().slice(0, 10);
+                      }
+                      const nowIso = new Date().toISOString();
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const tx = db.transaction('exam_profiles', 'readwrite');
+                        const store = tx.objectStore('exam_profiles');
+                        const rows = [
+                          { id: 'exam-archived', name: 'BB Arquivado', board: 'Cesgranrio', examDate: addDays(10), status: 'archived' },
+                          { id: 'exam-past', name: 'PF Anterior', board: 'Cebraspe', examDate: addDays(-3), status: 'active' },
+                          { id: 'exam-upcoming', name: 'TSE Unificado', board: 'Cebraspe', examDate: addDays(42), status: 'active' },
+                          { id: 'exam-today', name: 'TRT Hoje', board: 'FCC', examDate: addDays(0), status: 'active' },
+                          { id: 'exam-sprint', name: 'TRF 1ª Região', board: 'FGV', examDate: addDays(5), status: 'active' },
+                        ];
+                        for (const item of rows) {
+                          store.put({
+                            id: item.id,
+                            accountId: 'local',
+                            createdAt: nowIso,
+                            updatedAt: nowIso,
+                            deletedAt: null,
+                            revision: 1,
+                            name: item.name,
+                            category: 'Tribunais',
+                            questionFormat: 'auto',
+                            targetExam: item.name,
+                            level: 'superior',
+                            aiGuidelines: '',
+                            radarArea: 'Tribunais',
+                            radarKeywords: [],
+                            board: item.board,
+                            examDate: item.examDate,
+                            status: item.status,
+                          });
+                        }
+                        tx.oncomplete = () => { db.close(); resolve(true); };
+                        tx.onerror = () => { db.close(); reject(tx.error); };
+                      };
+                    })"""
+                )
+
+                page.reload(wait_until="networkidle")
+                page.get_by_test_id("my-exam-row-exam-sprint").wait_for()
+
+                ordered_ids = page.evaluate(
+                    """() => Array.from(document.querySelectorAll('[data-testid^="my-exam-row-"]'))
+                      .map(el => el.getAttribute('data-testid'))"""
+                )
+                assert ordered_ids == [
+                    "my-exam-row-exam-sprint",
+                    "my-exam-row-exam-upcoming",
+                    "my-exam-row-exam-today",
+                    "my-exam-row-exam-past",
+                ], ordered_ids
+
+                sprint_countdown_meta = page.evaluate(
+                    """() => {
+                      const el = document.querySelector('[data-testid="exam-countdown-exam-sprint"]');
+                      const cs = el ? getComputedStyle(el) : null;
+                      return {
+                        text: el ? el.textContent.trim() : '',
+                        fontVariantNumeric: cs ? cs.fontVariantNumeric : '',
+                        nestedBoxes: document.querySelectorAll('li article, li [data-slot="card"]').length,
+                      };
+                    }"""
+                )
+                assert sprint_countdown_meta["text"] == "5 dias", sprint_countdown_meta
+                assert "tabular-nums" in sprint_countdown_meta["fontVariantNumeric"], sprint_countdown_meta
+                assert sprint_countdown_meta["nestedBoxes"] == 0, sprint_countdown_meta
+
+                assert "Reta final" in page.get_by_test_id("my-exam-row-exam-sprint").inner_text()
+                assert page.get_by_test_id("exam-countdown-exam-upcoming").inner_text().strip() == "42 dias"
+                assert page.get_by_test_id("exam-countdown-exam-today").inner_text().strip() == "Hoje"
+                assert page.get_by_test_id("exam-countdown-exam-past").inner_text().strip() == "Encerrada"
+
+                # Contraste Ocre-Cerrado WCAG 2.2 AA em claro e escuro
+                ochre_light = measure_contrast(page, '[data-testid="exam-countdown-exam-sprint"]')
+                assert (ochre_light["ratio"] or 0) >= 4.5, ochre_light
+                page.get_by_role("button", name="Ativar tema escuro").click()
+                page.wait_for_timeout(80)
+                ochre_dark = measure_contrast(page, '[data-testid="exam-countdown-exam-sprint"]')
+                assert (ochre_dark["ratio"] or 0) >= 4.5, ochre_dark
+                page.get_by_role("button", name="Ativar tema claro").click()
+                page.wait_for_timeout(80)
+
+                # Secao arquivada recolhivel
+                toggle_archived = page.get_by_role("button", name="Provas arquivadas (1)")
+                assert toggle_archived.get_attribute("aria-expanded") == "false"
+                assert page.get_by_text("BB Arquivado").count() == 0
+                toggle_archived.click()
+                assert toggle_archived.get_attribute("aria-expanded") == "true"
+                page.get_by_text("BB Arquivado").wait_for()
+                assert page.get_by_test_id("exam-countdown-exam-archived").inner_text().strip() == "Arquivada"
+
+                assert_strict_world_copy(page, "t45_populated")
+                t45_populated_ov = check_world_overflow(page, "t45_populated")
+
+                # Link Editar em Concursos + Abrir no Edital ativa o concurso selecionado
+                assert (
+                    page.get_by_role("link", name="Editar em Concursos").first.get_attribute("href")
+                    == "/config/concursos"
+                )
+                page.get_by_test_id("my-exam-row-exam-upcoming").get_by_role(
+                    "button", name="Abrir no Edital"
+                ).click()
+                page.wait_for_url("**/edital")
+                page.wait_for_function(
+                    "() => document.querySelector('#guara-exam-selector')?.value === 'exam-upcoming'"
+                )
+
+                results["scenarios"]["nic75_world_happy_and_empty"] = {
+                    "status": "PASS",
+                    "orderedRows": ordered_ids,
+                    "sprintCountdownMeta": sprint_countdown_meta,
+                    "ochreContrastLight": ochre_light["ratio"],
+                    "ochreContrastDark": ochre_dark["ratio"],
+                    "overflowPx": {
+                        "t41": t41_ov,
+                        "t43": t43_ov,
+                        "t45Empty": t45_empty_ov,
+                        "t45Populated": t45_populated_ov,
+                    },
+                    "openInSyllabusActivatedExam": "exam-upcoming",
+                }
+                ctx_nic75.close()
+
+                # 15. NIC-75 matriz de erros e resiliencia (/mundo/inexistente, datas invalidas/ausentes, nome longo em 320px)
+                ctx_nic75_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                page = ctx_nic75_err.new_page()
+                attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                enter_local_mode(page, base_url)
+
+                # Rota desconhecida dentro de /mundo/*
+                page.goto(f"{base_url}/mundo/inexistente", wait_until="networkidle")
+                page.get_by_role("heading", name="Página não encontrada").wait_for()
+                assert_strict_world_copy(page, "mundo_not_found")
+                page.get_by_role("link", name="Ir para Hoje").first.click()
+                page.wait_for_url("**/hoje")
+
+                # Provas com datas malformadas/ausentes e nome muito longo
+                long_name = "Concurso Público Unificado de Especialistas em Políticas Públicas e Gestão Governamental Federal"
+                page.evaluate(
+                    """(longName) => new Promise((resolve, reject) => {
+                      const nowIso = new Date().toISOString();
+                      const req = indexedDB.open('guara_local_db');
+                      req.onerror = () => reject(req.error);
+                      req.onsuccess = () => {
+                        const db = req.result;
+                        const tx = db.transaction('exam_profiles', 'readwrite');
+                        const store = tx.objectStore('exam_profiles');
+                        const rows = [
+                          { id: 'bad-calendar', name: 'BACEN Inválido', examDate: '2027-02-31' },
+                          { id: 'bad-text', name: 'IBGE Corrompido', examDate: 'data-invalida' },
+                          { id: 'no-date', name: longName, examDate: null },
+                        ];
+                        for (const item of rows) {
+                          store.put({
+                            id: item.id,
+                            accountId: 'local',
+                            createdAt: nowIso,
+                            updatedAt: nowIso,
+                            deletedAt: null,
+                            revision: 1,
+                            name: item.name,
+                            category: 'Geral',
+                            questionFormat: 'auto',
+                            targetExam: item.name,
+                            level: 'superior',
+                            aiGuidelines: '',
+                            radarArea: 'Geral',
+                            radarKeywords: [],
+                            examDate: item.examDate,
+                            status: 'active',
+                          });
+                        }
+                        tx.oncomplete = () => { db.close(); resolve(true); };
+                        tx.onerror = () => { db.close(); reject(tx.error); };
+                      };
+                    })""",
+                    long_name,
+                )
+
+                page.goto(f"{base_url}/mundo/minhas-provas", wait_until="networkidle")
+                page.get_by_test_id("my-exam-row-bad-calendar").wait_for()
+                for row_id in ("bad-calendar", "bad-text", "no-date"):
+                    row_text = page.get_by_test_id(f"my-exam-row-{row_id}").inner_text()
+                    assert "Data a definir" in row_text, (row_id, row_text)
+                    assert "Sem data" in row_text, (row_id, row_text)
+                    assert "NaN" not in row_text, (row_id, row_text)
+                assert_strict_world_copy(page, "t45_invalid_dates")
+                err_ov = check_world_overflow(page, "t45_invalid_dates")
+
+                results["scenarios"]["nic75_error_matrix"] = {
+                    "status": "PASS",
+                    "notFoundRoute": "/mundo/inexistente",
+                    "invalidDatesHandled": ["bad-calendar", "bad-text", "no-date"],
+                    "overflowPx": err_ov,
+                }
+                ctx_nic75_err.close()
             finally:
                 browser.close()
     finally:

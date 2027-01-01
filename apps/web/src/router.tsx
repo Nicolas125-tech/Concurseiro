@@ -73,6 +73,15 @@ const LazySubjectDetailPage = lazy(
 const LazyTopicDetailPage = lazy(
   () => import('./features/syllabus/TopicDetailPage'),
 );
+const LazyRadarPlaceholderPage = lazy(
+  () => import('./features/world/RadarPlaceholderPage'),
+);
+const LazyNewsPlaceholderPage = lazy(
+  () => import('./features/world/NewsPlaceholderPage'),
+);
+const LazyMyExamsPage = lazy(
+  () => import('./features/world/MyExamsPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -272,6 +281,27 @@ const appContentRoutes = ROUTES_CATALOG.filter(
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
             <LazyTopicDetailPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/mundo') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyRadarPlaceholderPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/mundo/atualidades') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyNewsPlaceholderPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/mundo/minhas-provas') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyMyExamsPage />
           </Suspense>
         );
       }

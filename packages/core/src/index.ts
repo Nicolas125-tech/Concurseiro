@@ -16,3 +16,4 @@ export {
 export * from './ai/index';
 export * from './onboarding/index';
 export * from './syllabus/index';
+export * from './world/index';
