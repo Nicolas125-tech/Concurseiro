@@ -1,4 +1,5 @@
 import type { EntityRecord } from '../ports/storage.port';
+import type { StudyBlock } from '../study-plan/study-plan.types';
 import type { AppearancePreferences } from '../theme/appearance.schema';
 
 export type QuestionFormatOption = 'auto' | 'a-e' | 'a-d' | 'cebraspe' | 'mixed';
@@ -47,6 +48,7 @@ export interface GuaraBackupData {
   readonly examProfiles: readonly ExamProfileRecord[];
   readonly sessionLogs: readonly BackupSessionLogRecord[];
   readonly xpEvents: readonly BackupXpEventRecord[];
+  readonly studyBlocks?: readonly StudyBlock[];
   readonly appearance?: AppearancePreferences;
 }
 
