@@ -1,6 +1,7 @@
 import {
   DEFAULT_SM2_DAILY_LIMIT,
   SM2_DAILY_LIMIT_SETTING_KEY,
+  STUDY_FOCUS_PREFS_SETTING_KEY,
   createCardUseCase,
   createDeckUseCase,
   createFlashcardFromErrorUseCase,
@@ -11,6 +12,7 @@ import {
   listFlashcardsUseCase,
   reviewFlashcardUseCase,
   sanitizeSm2DailyLimit,
+  sanitizeStudyFocusPreferences,
   selectFlashcardSessionQueue,
   updateCardUseCase,
   updateDeckUseCase,
@@ -75,6 +77,17 @@ export async function fetchSm2DailyLimit(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
 ): Promise<number> {
+  const rawPrefs = await getAppSetting(storage, accountId, STUDY_FOCUS_PREFS_SETTING_KEY);
+  if (rawPrefs !== null) {
+    try {
+      const decoded: unknown = JSON.parse(rawPrefs);
+      if (decoded && typeof decoded === 'object' && 'sm2DailyLimit' in decoded) {
+        return sanitizeStudyFocusPreferences(decoded).sm2DailyLimit;
+      }
+    } catch {
+      // Fallback para chave dedicada ou padrão.
+    }
+  }
   const raw = await getAppSetting(storage, accountId, SM2_DAILY_LIMIT_SETTING_KEY);
   return raw !== null ? sanitizeSm2DailyLimit(raw) : DEFAULT_SM2_DAILY_LIMIT;
 }

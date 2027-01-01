@@ -5,7 +5,9 @@ import { useMemo, useState } from 'react';
 import {
   STUDY_BLOCK_WEIGHT_LABELS,
   classifyExamCountdown,
+  formatFocusMinutesLabel,
   getTodayCivilDate,
+  getWeekStartDate,
   resolveFinalSprintStatus,
   type DailyTrailStep,
   type DayClosingSummary,
@@ -35,6 +37,10 @@ import {
   fetchFinalSprintManualEnabled,
   finalSprintQueryKeys,
 } from '../../lib/final-sprint-client';
+import {
+  fetchWeeklyFocusSummary,
+  focusTimerQueryKeys,
+} from '../../lib/focus-timer-client';
 import { storageAdapter } from '../../lib/storage-client';
 import { studyPlanQueryKeys } from '../../lib/study-plan-client';
 import {
@@ -80,6 +86,7 @@ export function TodayPage({
   const accountId = accountIdProp ?? storeAccountId;
 
   const civilDate = useMemo(() => getTodayCivilDate(clock), [clock]);
+  const weekStartCivilDate = useMemo(() => getWeekStartDate(civilDate), [civilDate]);
   const [busy, setBusy] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -126,6 +133,11 @@ export function TodayPage({
         ...(dailyLessonPort ? { dailyLessonPort } : {}),
       }),
     enabled: Boolean(activeExamId),
+  });
+
+  const { data: weeklyFocus } = useQuery({
+    queryKey: focusTimerQueryKeys.weeklySummary(accountId, weekStartCivilDate),
+    queryFn: () => fetchWeeklyFocusSummary({ storage, clock, accountId }),
   });
 
   const { data: finalSprintManual = false } = useQuery({
@@ -294,6 +306,17 @@ export function TodayPage({
             {finalSprintStatus ? <FinalSprintBadge status={finalSprintStatus} /> : null}
           </div>
           <p className="text-sm text-muted-foreground tabular-nums">{subtitle}</p>
+          {weeklyFocus ? (
+            <p
+              data-testid="today-weekly-focus"
+              className="text-xs text-muted-foreground tabular-nums"
+            >
+              Foco na semana: {formatFocusMinutesLabel(weeklyFocus.totalMinutes)}
+              {weeklyFocus.totalMinutes > 0
+                ? ` · Estudo: ${formatFocusMinutesLabel(weeklyFocus.studyMinutes)} · Trabalho: ${formatFocusMinutesLabel(weeklyFocus.workMinutes)}`
+                : ''}
+            </p>
+          ) : null}
         </div>
         <Link
           to="/hoje/desempenho"

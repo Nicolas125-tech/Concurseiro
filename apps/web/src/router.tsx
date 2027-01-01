@@ -130,6 +130,9 @@ const LazyReviewNotFoundPage = lazy(
 const LazyFlashcardsPage = lazy(
   () => import('./features/flashcards/FlashcardsPage'),
 );
+const LazyStudyFocusSettingsPage = lazy(
+  () => import('./features/focus-timer/StudyFocusSettingsPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -571,6 +574,8 @@ const settingsCategoryRoutes = SETTINGS_CATEGORIES.map((category: SettingsCatego
           <LazyProfileSettingsPage />
         ) : category.id === 'C-03' ? (
           <LazyExamProfileSettingsPage />
+        ) : category.id === 'C-04' ? (
+          <LazyStudyFocusSettingsPage />
         ) : category.id === 'C-05' ? (
           <LazyAppearanceSettingsPage />
         ) : category.id === 'C-06' ? (

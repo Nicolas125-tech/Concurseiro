@@ -329,3 +329,25 @@
 [data-reduced-motion='true'] .guara-flip-card[data-flipped='true'] .guara-flip-face-front {
   opacity: 0;
 }
+
+.guara-focus-ring-progress {
+  transition-property: stroke-dashoffset;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-snap);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guara-focus-ring-progress {
+    transition-duration: var(--duration-instant);
+  }
+}
+
+[data-reduced-motion='true'] .guara-focus-ring-progress {
+  transition-duration: var(--duration-instant);
+}
+
+.guara-focus-chip-active {
+  background-color: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  border: var(--border-thin) solid var(--accent);
+}

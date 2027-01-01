@@ -22,6 +22,7 @@ import {
   SheetTrigger,
   cn,
 } from '@guara/design-system';
+import { FocusFooterChip } from '../features/focus-timer/FocusFooterChip';
 import { ExamSwitcherSync } from '../features/syllabus/ExamSwitcherSync';
 import { SIDEBAR_NAV_ITEMS, type SidebarNavItem } from '../lib/routes-catalog';
 import { useAppearanceStore } from '../stores/appearance.store';
@@ -126,14 +127,17 @@ export function MobileHeader() {
         <GuaraLogo size="sm" />
       </Link>
 
-      <button
-        type="button"
-        aria-label="Abrir busca rápida"
-        onClick={() => setQuickModalOpen(true)}
-        className="guara-pressable inline-flex size-9 shrink-0 items-center justify-center rounded-md text-foreground cursor-pointer hover:bg-secondary"
-      >
-        <Search className="size-5" aria-hidden="true" />
-      </button>
+      <div className="flex shrink-0 items-center gap-1">
+        <FocusFooterChip placement="mobile" />
+        <button
+          type="button"
+          aria-label="Abrir busca rápida"
+          onClick={() => setQuickModalOpen(true)}
+          className="guara-pressable inline-flex size-9 shrink-0 items-center justify-center rounded-md text-foreground cursor-pointer hover:bg-secondary"
+        >
+          <Search className="size-5" aria-hidden="true" />
+        </button>
+      </div>
     </header>
   );
 }
