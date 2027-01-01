@@ -115,6 +115,18 @@ const LazyMockExamZenPage = lazy(
 const LazyMockExamReportPage = lazy(
   () => import('./features/mock-exam/MockExamReportPage'),
 );
+const LazyReviewHubPage = lazy(
+  () => import('./features/review/ReviewHubPage'),
+);
+const LazyGuidedReviewZenPage = lazy(
+  () => import('./features/review/GuidedReviewZenPage'),
+);
+const LazyErrorNotebookPage = lazy(
+  () => import('./features/review/ErrorNotebookPage'),
+);
+const LazyReviewNotFoundPage = lazy(
+  () => import('./features/review/ReviewNotFoundPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -289,8 +301,13 @@ const appLayoutRoute = createRoute({
 const appContentRoutes = ROUTES_CATALOG.filter(
   (route) =>
     route.path !== '/acesso' &&
+    route.path !== '/estudar/aprender' &&
     route.path !== '/estudar/simulado/prova' &&
     route.path !== '/estudar/simulado/boletim' &&
+    route.path !== '/revisar' &&
+    route.path !== '/revisar/sessao' &&
+    route.path !== '/revisar/erros' &&
+    route.path !== '/revisar/flashcards' &&
     !STANDALONE_PATHS.has(route.path) &&
     !route.path.startsWith('/config/'),
 ).map((route) =>
@@ -438,6 +455,73 @@ const mockExamReportRoute = createRoute({
   ),
 });
 
+const learnCatalogMeta = ROUTES_CATALOG.find((r) => r.path === '/estudar/aprender')!;
+
+const learnCatalogRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/estudar/aprender',
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.topicId === 'string' && search.topicId.trim().length > 0
+      ? { topicId: search.topicId.trim() }
+      : {}),
+  }),
+  component: () => <RoutePlaceholder route={learnCatalogMeta} />,
+});
+
+const flashcardsMeta = ROUTES_CATALOG.find((r) => r.path === '/revisar/flashcards')!;
+
+const reviewRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/revisar',
+  notFoundComponent: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyReviewNotFoundPage />
+    </Suspense>
+  ),
+  component: () => <Outlet />,
+});
+
+const reviewIndexRoute = createRoute({
+  getParentRoute: () => reviewRoute,
+  path: '/',
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyReviewHubPage />
+    </Suspense>
+  ),
+});
+
+const reviewSessionRoute = createRoute({
+  getParentRoute: () => reviewRoute,
+  path: '/sessao',
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyGuidedReviewZenPage />
+    </Suspense>
+  ),
+});
+
+const reviewErrorsRoute = createRoute({
+  getParentRoute: () => reviewRoute,
+  path: '/erros',
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.id === 'string' && search.id.trim().length > 0
+      ? { id: search.id.trim() }
+      : {}),
+  }),
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyErrorNotebookPage />
+    </Suspense>
+  ),
+});
+
+const reviewFlashcardsRoute = createRoute({
+  getParentRoute: () => reviewRoute,
+  path: '/flashcards',
+  component: () => <RoutePlaceholder route={flashcardsMeta} />,
+});
+
 const zenAliasRoutes = ZEN_ALIAS_REDIRECTS.map((alias) =>
   createRoute({
     getParentRoute: () => appLayoutRoute,
@@ -499,6 +583,13 @@ const routeTree = rootRoute.addChildren([
   ...standaloneRoutes,
   appLayoutRoute.addChildren([
     ...appContentRoutes,
+    learnCatalogRoute,
+    reviewRoute.addChildren([
+      reviewIndexRoute,
+      reviewSessionRoute,
+      reviewErrorsRoute,
+      reviewFlashcardsRoute,
+    ]),
     mockExamZenRoute,
     mockExamReportRoute,
     ...zenAliasRoutes,

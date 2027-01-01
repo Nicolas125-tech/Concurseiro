@@ -10,6 +10,7 @@ import {
   type BackupImportPreview,
   type BackupSessionLogRecord,
   type BackupXpEventRecord,
+  type ErrorEntry,
   type ExamProfileRecord,
   type GuaraBackupData,
   type GuaraBackupEnvelope,
@@ -345,6 +346,13 @@ export async function listMockExamRuns(
   return storage.list<MockExamRun>('mock_exam_runs', { accountId });
 }
 
+export async function listErrorEntries(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly ErrorEntry[]> {
+  return storage.list<ErrorEntry>('error_entries', { accountId });
+}
+
 export async function collectBackupSnapshot(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
@@ -359,6 +367,7 @@ export async function collectBackupSnapshot(
     questionAttempts,
     questionReports,
     mockExamRuns,
+    errorEntries,
   ] = await Promise.all([
     getUserProfile(storage, accountId),
     listExamProfiles(storage, accountId),
@@ -368,6 +377,7 @@ export async function collectBackupSnapshot(
     listQuestionAttempts(storage, accountId),
     listQuestionReports(storage, accountId),
     listMockExamRuns(storage, accountId),
+    listErrorEntries(storage, accountId),
   ]);
 
   return {
@@ -379,6 +389,7 @@ export async function collectBackupSnapshot(
     ...(questionAttempts.length > 0 ? { questionAttempts } : {}),
     ...(questionReports.length > 0 ? { questionReports } : {}),
     ...(mockExamRuns.length > 0 ? { mockExamRuns } : {}),
+    ...(errorEntries.length > 0 ? { errorEntries } : {}),
     ...(appearance ? { appearance } : {}),
   };
 }
@@ -463,6 +474,14 @@ export async function applyBackupImport(
       accountId,
     }));
     await storage.putMany('mock_exam_runs', scopedRuns);
+  }
+
+  if (preview.newRecords.errorEntries.length > 0) {
+    const scopedErrors = preview.newRecords.errorEntries.map((entry) => ({
+      ...entry,
+      accountId,
+    }));
+    await storage.putMany('error_entries', scopedErrors);
   }
 
   if (preview.envelope.data.appearance && applyAppearanceFn) {

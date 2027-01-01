@@ -26,6 +26,9 @@ import {
   fetchDayClosingSummary,
 } from '../../lib/daily-trail-client';
 import {
+  createDefaultDueReviewsSummaryPort,
+} from '../../lib/error-notebook-client';
+import {
   fetchFinalSprintManualEnabled,
   finalSprintQueryKeys,
 } from '../../lib/final-sprint-client';
@@ -98,6 +101,11 @@ export function TodayPage({
   );
   const activeExam = profiles.find((profile) => profile.id === activeExamId) ?? null;
 
+  const resolvedDueReviewsPort = useMemo(
+    () => dueReviewsPort ?? createDefaultDueReviewsSummaryPort(storage),
+    [dueReviewsPort, storage],
+  );
+
   const { data: trailData, isLoading: trailLoading } = useQuery({
     queryKey: dailyTrailQueryKeys.state(accountId, activeExamId, civilDate),
     queryFn: () =>
@@ -106,7 +114,7 @@ export function TodayPage({
         clock,
         accountId,
         examProfileId: activeExamId!,
-        ...(dueReviewsPort ? { dueReviewsPort } : {}),
+        dueReviewsPort: resolvedDueReviewsPort,
         ...(dailyLessonPort ? { dailyLessonPort } : {}),
       }),
     enabled: Boolean(activeExamId),

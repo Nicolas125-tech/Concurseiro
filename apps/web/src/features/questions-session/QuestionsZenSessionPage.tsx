@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { BookOpen, CheckCircle2, Flag, Sparkles, Strikethrough, XCircle } from 'lucide-react';
+import { BookMarked, BookOpen, CheckCircle2, Flag, Sparkles, Strikethrough, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ERROR_PROMPT_SUMMARY_MAX_LENGTH,
   EXPRESS_REVIEW_DURATION_MS,
   computeAttemptAccuracy,
   evaluateQuestionAttempt,
@@ -36,6 +37,10 @@ import {
   buttonVariants,
   cn,
 } from '@guara/design-system';
+import {
+  createErrorEntry,
+  errorNotebookQueryKeys,
+} from '../../lib/error-notebook-client';
 import { objectStorageAdapter } from '../../lib/question-bank-client';
 import {
   CRYPTO_QUESTION_SESSION_ID_GEN,
@@ -63,6 +68,7 @@ import { ExplainMorePanel } from './ExplainMorePanel';
 import { ExpressReviewBanner } from './ExpressReviewBanner';
 import { MaterialSplitPanel } from './MaterialSplitPanel';
 import { ReportQuestionDialog } from './ReportQuestionDialog';
+import { ErrorEntryDialog, type ErrorEntryFormValues } from '../review/ErrorEntryDialog';
 
 export interface QuestionsZenSessionPageProps {
   readonly storage?: StoragePort;
@@ -235,6 +241,8 @@ export function QuestionsZenSessionPage({
   } | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [reportOpen, setReportOpen] = useState(false);
+  const [errorDialogOpen, setErrorDialogOpen] = useState(false);
+  const [savingErrorEntry, setSavingErrorEntry] = useState(false);
   const [explainState, setExplainState] = useState<{
     readonly questionId: string;
     readonly loading: boolean;
@@ -850,6 +858,50 @@ export function QuestionsZenSessionPage({
     [storage, clock, idGenerator, accountId, currentQuestion],
   );
 
+  const handleSaveErrorEntry = useCallback(
+    async (values: ErrorEntryFormValues) => {
+      if (!currentQuestion) {
+        return { ok: false as const, error: 'Nenhuma questão selecionada.' };
+      }
+      setSavingErrorEntry(true);
+      try {
+        const res = await createErrorEntry({
+          storage,
+          clock,
+          idGenerator,
+          accountId,
+          input: {
+            ...(activeExamId ? { examProfileId: activeExamId } : {}),
+            questionId: currentQuestion.id,
+            subjectId: values.subjectId,
+            topicId: values.topicId,
+            promptSummary: values.promptSummary,
+            ...(values.expectedAnswerSummary.trim()
+              ? { expectedAnswerSummary: values.expectedAnswerSummary }
+              : {}),
+            reason: values.reason,
+            ...(values.note.trim() ? { note: values.note } : {}),
+            idempotencyKey: `question:${activeExamId ?? 'shared'}:${currentQuestion.id}`,
+          },
+        });
+        if (!res.ok) {
+          return res;
+        }
+        setStatusMessage(
+          res.duplicated
+            ? 'Esta questão já estava no Caderno de Erros.'
+            : 'Registrado no Caderno de Erros.',
+        );
+        void queryClient.invalidateQueries({ queryKey: errorNotebookQueryKeys.all(accountId) });
+        void queryClient.invalidateQueries({ queryKey: ['daily-trail', accountId] });
+        return { ok: true as const };
+      } finally {
+        setSavingErrorEntry(false);
+      }
+    },
+    [currentQuestion, storage, clock, idGenerator, accountId, activeExamId, queryClient],
+  );
+
   const handleSaveNotes = useCallback(
     async (notes: string) => {
       if (!currentTopicLink) {
@@ -875,6 +927,7 @@ export function QuestionsZenSessionPage({
       }
       if (
         reportOpen ||
+        errorDialogOpen ||
         exitConfirmOpen ||
         quickModalOpen ||
         (!isDesktop && materialOpen) ||
@@ -945,6 +998,7 @@ export function QuestionsZenSessionPage({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     reportOpen,
+    errorDialogOpen,
     exitConfirmOpen,
     quickModalOpen,
     isDesktop,
@@ -1310,6 +1364,17 @@ export function QuestionsZenSessionPage({
                 <Flag className="size-4" aria-hidden="true" />
                 Reportar questão
               </Button>
+              {currentAnswer.confirmed && currentAnswer.isCorrect === false && !isAnnulled ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setErrorDialogOpen(true)}
+                >
+                  <BookMarked className="size-4" aria-hidden="true" />
+                  Registrar no Caderno de Erros
+                </Button>
+              ) : null}
             </div>
 
             {isAnnulled || currentAnswer.confirmed ? (
@@ -1363,6 +1428,26 @@ export function QuestionsZenSessionPage({
         open={reportOpen}
         onOpenChange={setReportOpen}
         onSubmit={handleSubmitReport}
+      />
+
+      <ErrorEntryDialog
+        open={errorDialogOpen}
+        onOpenChange={setErrorDialogOpen}
+        subjects={pool?.subjects ?? []}
+        topics={pool?.topics ?? []}
+        busy={savingErrorEntry}
+        prefill={{
+          questionId: currentQuestion.id,
+          ...(currentQuestion.subjectId ? { subjectId: currentQuestion.subjectId } : {}),
+          ...(currentQuestion.topicId ? { topicId: currentQuestion.topicId } : {}),
+          promptSummary: currentQuestion.statement.trim().slice(0, ERROR_PROMPT_SUMMARY_MAX_LENGTH),
+          ...(currentQuestion.officialAnswer
+            ? {
+                expectedAnswerSummary: `Gabarito oficial: ${getOptionDisplayCode(currentQuestion.officialAnswer as QuestionAlternative['letter'])}`,
+              }
+            : {}),
+        }}
+        onSubmit={handleSaveErrorEntry}
       />
 
       <Dialog open={exitConfirmOpen} onOpenChange={setExitConfirmOpen}>
