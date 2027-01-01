@@ -5052,6 +5052,15 @@ def run_suite() -> dict[str, Any]:
                         if step_hit == 1:
                             # 2º item é o flashcard convertido do erro (reutilizando FlashcardFlipCard em T-30)
                             page.get_by_test_id("flashcard-flip-card").wait_for()
+                            zen_main_text = page.inner_text("main")
+                            for stale_notice in (
+                                "Acerto registrado",
+                                "Item concluído",
+                                "Ciclo reiniciado",
+                            ):
+                                assert stale_notice not in zen_main_text, (
+                                    f"Aviso residual visível no próximo item de T-30: {stale_notice!r}"
+                                )
                             assert page.get_by_test_id("flashcard-back-face").get_attribute("aria-hidden") == "true"
                             page.keyboard.press("Space")
                             page.wait_for_function(
@@ -5277,6 +5286,38 @@ def run_suite() -> dict[str, Any]:
                     page.get_by_text("O que é autoexecutoriedade dos atos?").wait_for()
                     page.get_by_text("Qual efeito tem a revogação?").wait_for()
                     t31_deck_ov = check_nic64_overflow(page, "nic66_t31_deck")
+                    t31_header_bounds: dict[str, list[dict[str, float | str]]] = {}
+                    for vp_width in (480, 360, 320):
+                        page.set_viewport_size({"width": vp_width, "height": 800})
+                        page.wait_for_timeout(80)
+                        deck_header = page.locator("main header").first
+                        vp_measured: list[dict[str, float | str]] = []
+                        for btn_label in (
+                            "Revisar agora",
+                            "Adicionar cartão",
+                            "Editar baralho",
+                            "Excluir baralho",
+                        ):
+                            btn = deck_header.get_by_role("button", name=btn_label)
+                            box = btn.bounding_box()
+                            assert box is not None, (
+                                f"[nic66_t31_deck] Botão {btn_label!r} sem boundingBox em {vp_width}px"
+                            )
+                            assert box["x"] >= 0 and box["x"] + box["width"] <= vp_width, (
+                                f"[nic66_t31_deck] Botão {btn_label!r} recortado em {vp_width}px: {box}"
+                            )
+                            vp_measured.append(
+                                {
+                                    "label": btn_label,
+                                    "x": round(box["x"], 2),
+                                    "y": round(box["y"], 2),
+                                    "width": round(box["width"], 2),
+                                    "right": round(box["x"] + box["width"], 2),
+                                }
+                            )
+                        t31_header_bounds[str(vp_width)] = vp_measured
+                    page.set_viewport_size({"width": 1280, "height": 800})
+                    page.wait_for_timeout(60)
                     assert_strict_world_copy(page, "nic66_t31_deck")
 
                     # Iniciar revisão em T-31 e validar flip 3D GPU-only + 80ms reduced-motion
@@ -5398,6 +5439,7 @@ def run_suite() -> dict[str, Any]:
                         "t31ContrastLightH1": t31_light_h1["ratio"],
                         "t31ContrastDarkH1": t31_dark_h1["ratio"],
                         "overflowPx": {"empty": t31_empty_ov, "deck": t31_deck_ov},
+                        "deckHeaderButtonBounds": t31_header_bounds,
                     }
                     ctx_nic66.close()
 

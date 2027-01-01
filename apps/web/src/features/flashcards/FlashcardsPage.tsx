@@ -486,7 +486,7 @@ export function FlashcardsPage({
 
   return (
     <div className="guara-page flex min-w-0 flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+      <header className="flex min-w-0 flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div className="flex min-w-0 flex-col gap-1">
           {activeDeck ? (
             <button
@@ -512,7 +512,7 @@ export function FlashcardsPage({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
           {activeDeck ? (
             <>
               {deckDueQueue.length > 0 ? (

@@ -62,7 +62,6 @@ export function GuidedReviewZenPage({
   const [flipped, setFlipped] = useState(false);
   const [quickNote, setQuickNote] = useState('');
   const [busy, setBusy] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const initializedRef = useRef(false);
 
@@ -136,7 +135,6 @@ export function GuidedReviewZenPage({
     }
     setBusy(true);
     setActionError(null);
-    setFeedback(null);
 
     try {
       const trimmedNote = quickNote.trim();
@@ -167,13 +165,6 @@ export function GuidedReviewZenPage({
       }
       if (result.graduatedNow) {
         setGraduatedCount((c) => c + 1);
-        setFeedback('Item concluído e removido da fila 1, 3 e 7 dias.');
-      } else if (hit) {
-        setFeedback(
-          `Acerto registrado (${result.entry.consecutiveHits}/${GRADUATION_CONSECUTIVE_HITS} seguidos).`,
-        );
-      } else {
-        setFeedback('Ciclo reiniciado para amanhã (+1 dia).');
       }
 
       setSessionQueue((prev) => (prev ? prev.slice(1) : []));
@@ -200,7 +191,6 @@ export function GuidedReviewZenPage({
     }
     setBusy(true);
     setActionError(null);
-    setFeedback(null);
 
     try {
       if (resolvedDueFlashcardsPort.gradeFlashcard) {
@@ -363,12 +353,6 @@ export function GuidedReviewZenPage({
           {data.corruptedCount === 1
             ? 'registro com formato inválido foi ignorado.'
             : 'registros com formato inválido foram ignorados.'}
-        </p>
-      ) : null}
-
-      {feedback ? (
-        <p role="status" aria-live="polite" className="text-sm font-medium text-success">
-          {feedback}
         </p>
       ) : null}
 

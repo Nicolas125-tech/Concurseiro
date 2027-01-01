@@ -341,10 +341,13 @@ describe('Review Hub (T-29), Guided Review Zen (T-30) and Error Notebook (T-32)'
     // 3º acerto consecutivo -> gradua e sai da fila 1/3/7d
     fireEvent.click(screen.getByRole('button', { name: /Acertei/i }));
 
-    // Item 2 é o flashcard vencido
+    // Item 2 é o flashcard vencido (sem aviso residual do item anterior)
     expect(
       await screen.findByText('Qual o atributo que permite cobrar multa sem juiz?'),
     ).toBeTruthy();
+    expect(
+      screen.queryByText(/Item concluído|Acerto registrado|Ciclo reiniciado/i),
+    ).toBeNull();
 
     // Pressionar Espaço vira o cartão
     expect(screen.getByTestId('flashcard-back-face').getAttribute('aria-hidden')).toBe('true');
