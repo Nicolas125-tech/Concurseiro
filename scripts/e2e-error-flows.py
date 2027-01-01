@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 70, snapshot_db["version"]
+                assert snapshot_db["version"] == 80, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6, 7], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 70, nic58_db_counts
+                assert nic58_db_counts["version"] == 80, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 70, nic60_db_ver
+                    assert nic60_db_ver["version"] == 80, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3570,7 +3570,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic62_db_ver == {
-                        "version": 70,
+                        "version": 80,
                         "hasAttempts": True,
                         "hasReports": True,
                     }, nic62_db_ver
@@ -4444,6 +4444,429 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic63,
                     }
                     ctx_nic63_err.close()
+
+                    # 28. NIC-64 fluxo feliz (Simulado Zen T-25..T-27: Cebraspe Prova real + Padrão Treino + boletim + histórico)
+                    def check_nic64_overflow(target_page: Page, label: str) -> dict[str, int]:
+                        ov_map = check_world_overflow(target_page, label)
+                        target_page.set_viewport_size({"width": 480, "height": 800})
+                        target_page.wait_for_timeout(80)
+                        ov_480 = max(
+                            0,
+                            target_page.evaluate("document.documentElement.scrollWidth") - 480,
+                        )
+                        assert ov_480 == 0, f"Overflow {ov_480}px em {label} (480px)"
+                        target_page.set_viewport_size({"width": 1280, "height": 800})
+                        target_page.wait_for_timeout(60)
+                        ov_map["480"] = ov_480
+                        return ov_map
+
+                    ctx_nic64 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic64.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    nic64_db_info = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const ver = db.version;
+                            const hasMockRuns = db.objectStoreNames.contains('mock_exam_runs');
+                            const tx = db.transaction([
+                              'exam_profiles', 'app_settings', 'subjects',
+                              'exam_packages', 'questions'
+                            ], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic64', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'PF Agente Simulado', category: 'Policial',
+                              questionFormat: 'cebraspe', targetExam: 'Agente', level: 'superior',
+                              aiGuidelines: '', radarArea: 'Policial', radarKeywords: [],
+                              cutoffScore: 50, scoringMode: 'cebraspe', status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic64', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_exam_profile', value: 'exam-nic64',
+                            });
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic64-adm', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'dir-adm-nic64',
+                              name: 'Direito Administrativo', weight: 'high',
+                            });
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic64-con', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'dir-con-nic64',
+                              name: 'Direito Constitucional', weight: 'medium',
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic64-ceb', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'PF 2025 C/E', board: 'CEBRASPE', year: 2025,
+                              agency: 'PF', role: 'Agente', level: 'superior', format: 'cebraspe_tf',
+                              source: 'pdf_import', enabled: true, isRemovable: true, questionCount: 3,
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic64-mc', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'TRF 2025 ME', board: 'FGV', year: 2025,
+                              agency: 'TRF', role: 'Analista', level: 'superior', format: 'multiple_choice_4',
+                              source: 'pdf_import', enabled: true, isRemovable: true, questionCount: 2,
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic64-off', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'Pacote Off', board: 'CEBRASPE', year: 2021,
+                              agency: 'PF', role: 'Agente', level: 'superior', format: 'cebraspe_tf',
+                              source: 'pdf_import', enabled: false, isRemovable: true, questionCount: 1,
+                            });
+                            const cebQs = [
+                              {
+                                id: 'q-n64-c1', num: 1, subj: 'subj-nic64-adm',
+                                stmt: 'A autotutela permite à Administração anular seus atos ilegais.',
+                                ans: 'C_TF', status: 'valid',
+                              },
+                              {
+                                id: 'q-n64-c2', num: 2, subj: 'subj-nic64-con',
+                                stmt: 'O direito à vida admite pena de morte em tempos de paz.',
+                                ans: 'E_TF', status: 'valid',
+                              },
+                              {
+                                id: 'q-n64-c3', num: 3, subj: 'subj-nic64-adm',
+                                stmt: 'Item anulado pela banca examinadora após recurso.',
+                                ans: 'C_TF', status: 'annulled',
+                              },
+                            ];
+                            cebQs.forEach((q, idx) => {
+                              tx.objectStore('questions').put({
+                                id: q.id, accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                deletedAt: null, revision: 1, examPackageId: 'pkg-nic64-ceb',
+                                questionNumber: q.num, statement: q.stmt,
+                                alternatives: [
+                                  { letter: 'C_TF', text: 'Certo' },
+                                  { letter: 'E_TF', text: 'Errado' },
+                                ],
+                                officialAnswer: q.ans, answerStatus: q.status, board: 'CEBRASPE', year: 2025,
+                                agency: 'PF', role: 'Agente', subjectId: q.subj, assetIds: [],
+                                contentHash: String(idx + 1).padStart(64, '7'), origin: 'real_exam',
+                              });
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-n64-off', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-nic64-off',
+                              questionNumber: 9, statement: 'Questão desativada.',
+                              alternatives: [{ letter: 'C_TF', text: 'Certo' }, { letter: 'E_TF', text: 'Errado' }],
+                              officialAnswer: 'C_TF', answerStatus: 'valid', board: 'CEBRASPE', year: 2021,
+                              agency: 'PF', role: 'Agente', subjectId: 'subj-nic64-adm', assetIds: [],
+                              contentHash: '9'.padStart(64, '7'), origin: 'real_exam',
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-n64-synth', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-nic64-ceb',
+                              questionNumber: 10, statement: 'Item não real ignorado.',
+                              alternatives: [{ letter: 'C_TF', text: 'Certo' }, { letter: 'E_TF', text: 'Errado' }],
+                              officialAnswer: 'C_TF', answerStatus: 'valid', board: 'CEBRASPE', year: 2025,
+                              agency: 'PF', role: 'Agente', subjectId: 'subj-nic64-adm', assetIds: [],
+                              contentHash: '8'.padStart(64, '7'), origin: 'learning_fixation',
+                            });
+                            [1, 2].forEach((n) => {
+                              tx.objectStore('questions').put({
+                                id: `q-n64-m${n}`, accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                deletedAt: null, revision: 1, examPackageId: 'pkg-nic64-mc',
+                                questionNumber: n,
+                                statement: `Questão múltipla escolha ${n} sobre atos administrativos.`,
+                                alternatives: [
+                                  { letter: 'A', text: 'Alternativa correta.' },
+                                  { letter: 'B', text: 'Alternativa incorreta.' },
+                                  { letter: 'C', text: 'Outra incorreta.' },
+                                  { letter: 'D', text: 'Quarta alternativa.' },
+                                ],
+                                officialAnswer: 'A', answerStatus: 'valid', board: 'FGV', year: 2025,
+                                agency: 'TRF', role: 'Analista', subjectId: 'subj-nic64-adm', assetIds: [],
+                                contentHash: String(n + 20).padStart(64, '6'), origin: 'real_exam',
+                              });
+                            });
+                            tx.oncomplete = () => {
+                              db.close();
+                              resolve({ version: ver, hasMockRuns });
+                            };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    assert nic64_db_info == {"version": 80, "hasMockRuns": True}, nic64_db_info
+
+                    # Flow A: Cebraspe + Prova real em T-25 -> T-26 -> T-27
+                    page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
+                    page.get_by_text("3 questões reais disponíveis neste formato.").wait_for()
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    t25_light_h1 = measure_contrast(page, "h1")
+                    assert (t25_light_h1["ratio"] or 0) >= 4.5, t25_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(120)
+                    t25_dark_h1 = measure_contrast(page, "h1")
+                    assert (t25_dark_h1["ratio"] or 0) >= 4.5, t25_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    t25_ov = check_nic64_overflow(page, "nic64_t25")
+                    assert_strict_world_copy(page, "nic64_t25")
+
+                    page.get_by_label("Quantidade personalizada").fill("3")
+                    page.get_by_role("button", name="Iniciar simulado").click()
+                    page.wait_for_url("**/estudar/simulado/prova**")
+
+                    page.get_by_text("A autotutela permite à Administração anular seus atos ilegais.").wait_for()
+                    assert page.locator("aside.guara-sidebar").count() == 0
+                    assert page.locator('[data-testid="zen-timer"]').count() == 1
+                    assert page.get_by_test_id("zen-timer").get_attribute("data-timer-mode") == "countdown"
+                    assert page.get_by_test_id("zen-timer").get_attribute("aria-live") == "off"
+                    assert page.get_by_role("button", name=re.compile(r"Pausar", re.IGNORECASE)).count() == 0
+                    assert page.locator("[data-answer]").count() == 0
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    t26_ov = check_nic64_overflow(page, "nic64_t26_real")
+                    assert_strict_world_copy(page, "nic64_t26_real")
+
+                    # Responder Q1 (Errado = errada), marcar dúvida e usar Mapa para ir à Q2
+                    page.get_by_role("button", name=re.compile(r"Errado", re.IGNORECASE)).click()
+                    page.get_by_role("button", name="Marcar como dúvida").click()
+                    page.get_by_test_id("zen-map-toggle").click()
+                    map_nav = page.get_by_role("navigation", name="Navegação entre questões da prova")
+                    map_nav.wait_for()
+                    assert "dúvida" in (map_nav.get_by_role("button", name=re.compile(r"^Questão 1")).get_attribute("aria-label") or "")
+                    map_nav.get_by_role("button", name=re.compile(r"^Questão 2")).click()
+
+                    page.get_by_text("O direito à vida admite pena de morte em tempos de paz.").wait_for()
+                    page.get_by_role("button", name="Deixar em branco").click()
+                    page.get_by_role("button", name="Próxima").click()
+
+                    page.get_by_text("Item anulado pela banca examinadora após recurso.").wait_for()
+                    page.get_by_role("button", name=re.compile(r"Certo", re.IGNORECASE)).click()
+
+                    # Entregar prova
+                    page.get_by_role("button", name="Entregar prova").click()
+                    finish_dlg = page.get_by_role("dialog", name="Entregar simulado?")
+                    finish_dlg.wait_for()
+                    finish_dlg.get_by_role("button", name="Confirmar entrega").click()
+                    page.wait_for_url("**/estudar/simulado/boletim**")
+
+                    page.get_by_test_id("mock-report-summary").wait_for()
+                    report_text = page.inner_text("main")
+                    assert "Anuladas não penalizam a nota líquida." in report_text
+                    assert "NaN" not in report_text and "Infinity" not in report_text
+                    page.get_by_role("button", name="Enviar erradas ao Caderno de Erros").click()
+                    page.get_by_text("1 questão errada separada para o Caderno de Erros.").wait_for()
+                    t27_ov = check_nic64_overflow(page, "nic64_t27")
+                    assert_strict_world_copy(page, "nic64_t27")
+
+                    # Flow B: Múltipla escolha + Treino (pausa permitida + feedback imediato + histórico com 2 provas)
+                    page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
+                    page.get_by_role("button", name=re.compile(r"^Múltipla escolha")).click()
+                    page.get_by_role("button", name=re.compile(r"^Treino")).click()
+                    page.get_by_label("Quantidade personalizada").fill("2")
+                    page.get_by_role("button", name="Iniciar simulado").click()
+                    page.wait_for_url("**/estudar/simulado/prova**")
+                    page.get_by_text("Questão múltipla escolha 1 sobre atos administrativos.").wait_for()
+                    pause_btn = page.get_by_role("button", name="Pausar cronômetro")
+                    pause_btn.wait_for()
+                    pause_btn.click()
+                    t_paused_m = page.get_by_test_id("zen-timer").inner_text()
+                    page.wait_for_timeout(1400)
+                    assert page.get_by_test_id("zen-timer").inner_text() == t_paused_m
+                    page.get_by_role("button", name="Retomar cronômetro").click()
+
+                    page.get_by_role("button", name=re.compile(r"Alternativa correta\.", re.IGNORECASE)).click()
+                    fb = page.get_by_test_id("mock-training-feedback")
+                    fb.wait_for()
+                    assert "Resposta correta." in fb.inner_text()
+                    page.get_by_role("button", name="Entregar prova").click()
+                    dlg_b = page.get_by_role("dialog", name="Entregar simulado?")
+                    dlg_b.wait_for()
+                    dlg_b.get_by_role("button", name="Confirmar entrega").click()
+                    page.wait_for_url("**/estudar/simulado/boletim**")
+                    page.get_by_test_id("mock-report-summary").wait_for()
+                    history_items = page.locator("section:has(h2:has-text('Histórico comparativo')) li").count()
+                    assert history_items == 2, history_items
+
+                    results["scenarios"]["nic64_mock_exam_happy"] = {
+                        "status": "PASS",
+                        "dbInfo": nic64_db_info,
+                        "t25ContrastLightH1": t25_light_h1["ratio"],
+                        "t25ContrastDarkH1": t25_dark_h1["ratio"],
+                        "singleTimerRealExamNoPauseNoDataAnswer": True,
+                        "trainingPauseAndFeedbackVerified": True,
+                        "historyCount": history_items,
+                        "overflowPx": {
+                            "t25": t25_ov,
+                            "t26": t26_ov,
+                            "t27": t27_ov,
+                        },
+                    }
+                    ctx_nic64.close()
+
+                    # 29. NIC-64 matriz de erros (§7: banco insuficiente, reload sem resetar timer, pacing, tempo esgotado 00:00, id inexistente, sem cutoffScore)
+                    ctx_nic64_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic64_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction([
+                              'exam_profiles', 'app_settings', 'exam_packages', 'questions'
+                            ], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic64-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'Concurso Sem Corte', category: 'Geral',
+                              questionFormat: 'cebraspe', targetExam: 'Técnico', level: 'medio',
+                              aiGuidelines: '', radarArea: 'Geral', radarKeywords: [],
+                              cutoffScore: null, status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic64-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_exam_profile', value: 'exam-nic64-err',
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-n64-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'Banco Curto', board: 'CEBRASPE', year: 2025,
+                              agency: 'INSS', role: 'Técnico', level: 'medio', format: 'cebraspe_tf',
+                              source: 'pdf_import', enabled: true, isRemovable: true, questionCount: 3,
+                            });
+                            [1, 2, 3].forEach((n) => {
+                              tx.objectStore('questions').put({
+                                id: `q-n64e-${n}`, accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                deletedAt: null, revision: 1, examPackageId: 'pkg-n64-err',
+                                questionNumber: n,
+                                statement: `Questão curta ${n} para teste de erros.`,
+                                alternatives: [
+                                  { letter: 'C_TF', text: 'Certo' },
+                                  { letter: 'E_TF', text: 'Errado' },
+                                ],
+                                officialAnswer: 'C_TF', answerStatus: 'valid', board: 'CEBRASPE', year: 2025,
+                                agency: 'INSS', role: 'Técnico', assetIds: [],
+                                contentHash: String(n + 50).padStart(64, '4'), origin: 'real_exam',
+                              });
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+
+                    # 7.1 Banco insuficiente em T-25 (pedir 20 com apenas 3 disponíveis)
+                    page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
+                    page.get_by_text("3 questões reais disponíveis neste formato.").wait_for()
+                    page.get_by_role("button", name="20", exact=True).click()
+                    page.get_by_role("button", name="Iniciar simulado").click()
+                    page.locator('[role="alert"]').first.wait_for()
+                    assert page.locator('[role="alert"]').count() == 1
+                    assert "3" in page.locator('[role="alert"]').first.inner_text()
+                    assert page.get_by_role("link", name="Importar PDF de prova").get_attribute("href") == "/edital/provas/importar-pdf"
+                    runs_after_blocked = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('mock_exam_runs', 'readonly');
+                            const all = tx.objectStore('mock_exam_runs').getAll();
+                            all.onsuccess = () => { db.close(); resolve(all.result.length); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert runs_after_blocked == 0, runs_after_blocked
+                    page.get_by_role("button", name="Ajustar para 3").click()
+                    page.get_by_label("Tempo total em minutos").fill("3")
+                    page.get_by_role("button", name="Iniciar simulado").click()
+                    page.wait_for_url("**/estudar/simulado/prova**")
+
+                    # 7.2 Reload em Prova real mantém respostas e targetEndAtMs (sem resetar timer) + pacing alert
+                    page.get_by_text("Questão curta 1 para teste de erros.").wait_for()
+                    page.get_by_role("button", name=re.compile(r"Certo", re.IGNORECASE)).click()
+                    page.wait_for_timeout(150)
+
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('mock_exam_runs', 'readwrite');
+                            const all = tx.objectStore('mock_exam_runs').getAll();
+                            all.onsuccess = () => {
+                              const run = all.result[0];
+                              // 3 min total, 3 questões => alvo 60s/q; avança 90s => 90s restante (< 02:00) e > 60*1.15
+                              tx.objectStore('mock_exam_runs').put({
+                                ...run,
+                                targetEndAtMs: Date.now() + 90000,
+                              });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_text("Questão curta 1 para teste de erros.").wait_for()
+                    assert page.get_by_role("button", name=re.compile(r"Certo", re.IGNORECASE)).get_attribute("aria-pressed") == "true"
+                    reloaded_timer = page.get_by_test_id("zen-timer").inner_text()
+                    assert reloaded_timer.startswith("01:"), f"Timer resetou após reload: {reloaded_timer}"
+                    assert page.locator('[data-testid="zen-timer"]').count() == 1
+                    page.get_by_test_id("mock-pacing-alert").wait_for()
+
+                    # Diálogo de saída acidental
+                    page.get_by_role("button", name="Sair").click()
+                    exit_mock_dlg = page.get_by_role("dialog", name="Sair da prova?")
+                    exit_mock_dlg.wait_for()
+                    exit_mock_dlg.get_by_role("button", name="Continuar prova").click()
+                    exit_mock_dlg.wait_for(state="detached", timeout=5000)
+
+                    # 7.3 Tempo esgotado (00:00) -> entrega automaticamente para T-27 + 7.5 sem cutoffScore (zero NaN)
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('mock_exam_runs', 'readwrite');
+                            const all = tx.objectStore('mock_exam_runs').getAll();
+                            all.onsuccess = () => {
+                              const run = all.result[0];
+                              tx.objectStore('mock_exam_runs').put({
+                                ...run,
+                                targetEndAtMs: Date.now() + 900,
+                              });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.wait_for_url("**/estudar/simulado/boletim**", timeout=10000)
+                    page.get_by_test_id("mock-report-summary").wait_for()
+                    no_cutoff_text = page.inner_text("main")
+                    assert "Nota de corte não definida neste concurso" in no_cutoff_text
+                    assert "NaN" not in no_cutoff_text and "Infinity" not in no_cutoff_text
+
+                    # 7.4 ID de simulado inexistente em T-27
+                    page.goto(f"{base_url}/estudar/simulado/boletim?id=nao-existe", wait_until="networkidle")
+                    page.get_by_test_id("mock-report-not-found").wait_for()
+                    assert page.get_by_role("link", name="Voltar para Simulado").get_attribute("href") == "/estudar/simulado"
+                    err_ov_nic64 = check_nic64_overflow(page, "nic64_error_matrix")
+                    assert_strict_world_copy(page, "nic64_error_matrix")
+
+                    results["scenarios"]["nic64_error_matrix"] = {
+                        "status": "PASS",
+                        "insufficientBankSingleAlertNoEmptyRun": True,
+                        "reloadPreservedAnswersAndTimer": reloaded_timer,
+                        "pacingAlertShownWithSingleTimer": True,
+                        "autoSubmitAtZeroVerified": True,
+                        "notFoundFallbackVerified": True,
+                        "missingCutoffNeutralNoNan": True,
+                        "overflowPx": err_ov_nic64,
+                    }
+                    ctx_nic64_err.close()
             finally:
                 browser.close()
     finally:
