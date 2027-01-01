@@ -87,6 +87,7 @@ export const BackupSessionLogSchema = z
     correctQuestions: z.number().int().nonnegative().max(10000),
     subjectQuery: z.string().min(1).max(200),
     board: z.string().max(120).optional(),
+    mode: z.enum(['standard', 'express_5min']).optional(),
     durationSeconds: z.number().int().nonnegative().max(86_400).optional(),
     durationMinutes: z.number().int().nonnegative().max(1440).optional(),
   })

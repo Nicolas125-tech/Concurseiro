@@ -6,6 +6,7 @@ import {
   STUDY_BLOCK_WEIGHT_LABELS,
   classifyExamCountdown,
   getTodayCivilDate,
+  resolveFinalSprintStatus,
   type DailyTrailStep,
   type DayClosingSummary,
   type DueReviewsSummaryPort,
@@ -24,6 +25,10 @@ import {
   fetchDailyTrailData,
   fetchDayClosingSummary,
 } from '../../lib/daily-trail-client';
+import {
+  fetchFinalSprintManualEnabled,
+  finalSprintQueryKeys,
+} from '../../lib/final-sprint-client';
 import { storageAdapter } from '../../lib/storage-client';
 import { studyPlanQueryKeys } from '../../lib/study-plan-client';
 import {
@@ -33,6 +38,7 @@ import {
   syllabusQueryKeys,
 } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
+import { FinalSprintBadge } from '../questions-session/FinalSprintBadge';
 import { DailyTrailSection } from './DailyTrailSection';
 import { DayClosingView } from './DayClosingView';
 
@@ -105,6 +111,25 @@ export function TodayPage({
       }),
     enabled: Boolean(activeExamId),
   });
+
+  const { data: finalSprintManual = false } = useQuery({
+    queryKey: finalSprintQueryKeys.manual(accountId, activeExamId),
+    queryFn: () => fetchFinalSprintManualEnabled(activeExamId!, storage, accountId),
+    enabled: Boolean(activeExamId),
+  });
+
+  const finalSprintStatus = useMemo(
+    () =>
+      activeExam
+        ? resolveFinalSprintStatus(
+            activeExam.examDate,
+            clock.nowIso(),
+            finalSprintManual,
+            activeExam.status,
+          )
+        : null,
+    [activeExam, clock, finalSprintManual],
+  );
 
   const subtitle = useMemo(() => {
     if (!activeExam) {
@@ -246,9 +271,12 @@ export function TodayPage({
     <div className="guara-page flex min-w-0 flex-col gap-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
-            Hoje
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
+              Hoje
+            </h1>
+            {finalSprintStatus ? <FinalSprintBadge status={finalSprintStatus} /> : null}
+          </div>
           <p className="text-sm text-muted-foreground tabular-nums">{subtitle}</p>
         </div>
         <Link

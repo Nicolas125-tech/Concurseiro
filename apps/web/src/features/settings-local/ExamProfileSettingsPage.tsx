@@ -7,6 +7,7 @@ import {
   QUESTION_FORMAT_OPTIONS,
   getExamLevelLabel,
   getQuestionFormatLabel,
+  resolveFinalSprintStatus,
   type ExamLevelOption,
   type ExamProfileRecord,
   type QuestionFormatOption,
@@ -34,6 +35,11 @@ import {
 } from '@guara/design-system';
 import { ExamProfileSettingsSchema } from '@guara/shared-schemas';
 import {
+  fetchFinalSprintManualEnabled,
+  finalSprintQueryKeys,
+  updateFinalSprintManualEnabled,
+} from '../../lib/final-sprint-client';
+import {
   listExamProfiles,
   queryClient,
   saveExamProfile,
@@ -46,6 +52,7 @@ import {
   invalidateSyllabusQueries,
 } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
+import { FinalSprintBadge } from '../questions-session/FinalSprintBadge';
 import { ExamFormDialog } from '../syllabus/ExamFormDialog';
 import type { UpsertExamProfileInput } from '@guara/core';
 
@@ -95,6 +102,8 @@ export function ExamProfileSettingsPage({
   const accountId = accountIdProp ?? storeAccountId;
 
   const [exams, setExams] = useState<readonly ExamProfileRecord[]>([]);
+  const [sprintManualById, setSprintManualById] = useState<Readonly<Record<string, boolean>>>({});
+  const [togglingSprintId, setTogglingSprintId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ExamProfileRecord | null>(null);
@@ -107,9 +116,16 @@ export function ExamProfileSettingsPage({
   useEffect(() => {
     let active = true;
     void listExamProfiles(storage, accountId)
-      .then((rows) => {
+      .then(async (rows) => {
+        const entries = await Promise.all(
+          rows.map(
+            async (exam) =>
+              [exam.id, await fetchFinalSprintManualEnabled(exam.id, storage, accountId)] as const,
+          ),
+        );
         if (active) {
           setExams(rows);
+          setSprintManualById(Object.fromEntries(entries));
         }
       })
       .finally(() => {
@@ -155,8 +171,40 @@ export function ExamProfileSettingsPage({
 
   async function refreshList() {
     const rows = await listExamProfiles(storage, accountId);
+    const entries = await Promise.all(
+      rows.map(
+        async (exam) =>
+          [exam.id, await fetchFinalSprintManualEnabled(exam.id, storage, accountId)] as const,
+      ),
+    );
     setExams(rows);
+    setSprintManualById(Object.fromEntries(entries));
     await invalidateSyllabusQueries(accountId, queryClient);
+  }
+
+  async function handleToggleFinalSprint(examId: string, nextEnabled: boolean) {
+    setTogglingSprintId(examId);
+    setErrorMessage(null);
+    try {
+      await updateFinalSprintManualEnabled({
+        examProfileId: examId,
+        enabled: nextEnabled,
+        storage,
+        accountId,
+      });
+      setSprintManualById((prev) => ({ ...prev, [examId]: nextEnabled }));
+      await queryClient.invalidateQueries({
+        queryKey: finalSprintQueryKeys.all(accountId),
+      });
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível atualizar a preferência de Reta Final.',
+      );
+    } finally {
+      setTogglingSprintId(null);
+    }
   }
 
   async function handleQuickCreate(input: UpsertExamProfileInput) {
@@ -523,6 +571,21 @@ export function ExamProfileSettingsPage({
                     <p className="text-xs text-muted-foreground">
                       Radar: {exam.radarKeywords.join(', ')}
                     </p>
+                  ) : null}
+                  {exam.status === 'active' ? (
+                    <FinalSprintBadge
+                      status={resolveFinalSprintStatus(
+                        exam.examDate,
+                        new Date().toISOString(),
+                        sprintManualById[exam.id] ?? false,
+                        exam.status,
+                      )}
+                      showManualToggle
+                      manualEnabled={sprintManualById[exam.id] ?? false}
+                      busy={togglingSprintId === exam.id}
+                      onToggleManual={(next) => void handleToggleFinalSprint(exam.id, next)}
+                      className="pt-1"
+                    />
                   ) : null}
                 </div>
 

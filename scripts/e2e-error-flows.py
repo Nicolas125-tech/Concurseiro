@@ -4050,6 +4050,400 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": t24_err_ov,
                     }
                     ctx_nic62_err.close()
+
+                    # 26. NIC-63 fluxo feliz (Revisão Expressa 5 min Zen + Reta Final auto e manual em T-18/T-20/T-23/T-24)
+                    from datetime import datetime, timedelta, timezone
+                    today_utc = datetime.now(timezone.utc).date()
+                    date_plus_10 = (today_utc + timedelta(days=10)).isoformat()
+                    date_plus_40 = (today_utc + timedelta(days=40)).isoformat()
+                    date_minus_2 = (today_utc - timedelta(days=2)).isoformat()
+
+                    ctx_nic63 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic63.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Seed concurso a 10 dias + 12 questões reais + 1 pacote off + 1 item não real
+                    page.evaluate(
+                        """({ examDate }) => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction([
+                              'exam_profiles', 'app_settings', 'subjects', 'topics',
+                              'exam_topic_links', 'exam_packages', 'questions'
+                            ], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic63', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'TRF-4 Reta Final', category: 'Tribunais',
+                              questionFormat: 'a-e', targetExam: 'Analista', level: 'superior',
+                              aiGuidelines: '', radarArea: 'Tribunais', radarKeywords: [],
+                              examDate, status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic63', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_exam_profile', value: 'exam-nic63',
+                            });
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic63-high', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'dir-adm-nic63',
+                              name: 'Direito Administrativo', weight: 'high',
+                            });
+                            tx.objectStore('topics').put({
+                              id: 'top-nic63-high', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, subjectId: 'subj-nic63-high',
+                              canonicalKey: 'dir-adm-nic63:principios', name: 'Princípios', weight: 'high',
+                            });
+                            tx.objectStore('exam_topic_links').put({
+                              id: 'link-nic63-high', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examProfileId: 'exam-nic63',
+                              subjectId: 'subj-nic63-high', topicId: 'top-nic63-high',
+                              canonicalKey: 'exam-nic63:dir-adm-nic63:principios', weight: 'high',
+                              decoupled: false, notes: 'Atenção à publicidade.',
+                              milestones: { theory: true, questions: false, review1: false, review2: false, review3: false },
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic63-on', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'TRF-4 2025', board: 'FCC', year: 2025,
+                              agency: 'TRF-4', role: 'Analista', level: 'superior', format: 'multiple_choice_4',
+                              source: 'pdf_import', enabled: true, isRemovable: true, questionCount: 12,
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic63-off', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'Pacote Off', board: 'FGV', year: 2022,
+                              agency: 'TRT', role: 'Técnico', level: 'medio', format: 'multiple_choice_4',
+                              source: 'pdf_import', enabled: false, isRemovable: true, questionCount: 1,
+                            });
+                            for (let i = 1; i <= 12; i += 1) {
+                              tx.objectStore('questions').put({
+                                id: `q-nic63-${i}`, accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                deletedAt: null, revision: 1, examPackageId: 'pkg-nic63-on',
+                                questionNumber: i,
+                                statement: `Questão prioritária número ${i} sobre princípios administrativos.`,
+                                alternatives: [
+                                  { letter: 'A', text: 'Alternativa correta.' },
+                                  { letter: 'B', text: 'Alternativa incorreta.' },
+                                ],
+                                officialAnswer: 'A', answerStatus: 'valid', board: 'FCC', year: 2025,
+                                agency: 'TRF-4', role: 'Analista', subjectId: 'subj-nic63-high',
+                                topicId: 'top-nic63-high', assetIds: [],
+                                contentHash: String(i).padStart(64, 'a'), origin: 'real_exam',
+                              });
+                            }
+                            tx.objectStore('questions').put({
+                              id: 'q-nic63-disabled', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-nic63-off',
+                              questionNumber: 13, statement: 'Questão desativada.',
+                              alternatives: [{ letter: 'A', text: 'A' }, { letter: 'B', text: 'B' }],
+                              officialAnswer: 'A', answerStatus: 'valid', board: 'FGV', year: 2022,
+                              agency: 'TRT', role: 'Técnico', assetIds: [], contentHash: 'f'.repeat(64),
+                              origin: 'real_exam',
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-nic63-synth', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-nic63-on',
+                              questionNumber: 14, statement: 'Item sintético ignorado.',
+                              alternatives: [{ letter: 'A', text: 'A' }, { letter: 'B', text: 'B' }],
+                              officialAnswer: 'A', answerStatus: 'valid', board: 'FCC', year: 2025,
+                              agency: 'TRF-4', role: 'Analista', assetIds: [], contentHash: 'e'.repeat(64),
+                              origin: 'learning_fixation',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })""",
+                        {"examDate": date_plus_10},
+                    )
+
+                    # Reta Final automática (<= 15 dias) em Hoje (T-18), Estudar (T-20) e Questões (T-23)
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    t18_badge = page.get_by_test_id("final-sprint-badge")
+                    t18_badge.wait_for()
+                    assert "Reta Final · 10 dias" in t18_badge.inner_text()
+                    t18_sprint_light = measure_contrast(page, '[data-testid="final-sprint-badge"]')
+                    assert (t18_sprint_light["ratio"] or 0) >= 4.5, t18_sprint_light
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(120)
+                    t18_sprint_dark = measure_contrast(page, '[data-testid="final-sprint-badge"]')
+                    assert (t18_sprint_dark["ratio"] or 0) >= 4.5, t18_sprint_dark
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    t18_sprint_ov = check_world_overflow(page, "nic63_t18_auto")
+                    assert_strict_world_copy(page, "nic63_t18_auto")
+
+                    page.goto(f"{base_url}/estudar", wait_until="networkidle")
+                    assert "Reta Final · 10 dias" in page.get_by_test_id("final-sprint-badge").inner_text()
+                    assert_strict_world_copy(page, "nic63_t20_auto")
+
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    assert "Reta Final · 10 dias" in page.get_by_test_id("final-sprint-badge").inner_text()
+
+                    # Concurso a 40 dias: testar toggle manual ON -> reload -> /hoje -> OFF
+                    page.evaluate(
+                        """({ examDate }) => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('exam_profiles', 'readwrite');
+                            const getReq = tx.objectStore('exam_profiles').get('exam-nic63');
+                            getReq.onsuccess = () => {
+                              tx.objectStore('exam_profiles').put({ ...getReq.result, examDate });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })""",
+                        {"examDate": date_plus_40},
+                    )
+                    page.reload(wait_until="networkidle")
+                    assert page.locator('[data-testid="final-sprint-badge"]').count() == 0
+                    sprint_sw = page.get_by_role("switch", name="Ativar Reta Final manualmente")
+                    assert sprint_sw.get_attribute("aria-checked") == "false"
+                    sprint_sw.click()
+                    page.get_by_text("Reta Final ativada manualmente").wait_for()
+                    assert sprint_sw.get_attribute("aria-checked") == "true"
+
+                    page.reload(wait_until="networkidle")
+                    assert page.get_by_role("switch", name="Ativar Reta Final manualmente").get_attribute("aria-checked") == "true"
+                    page.get_by_text("Reta Final ativada manualmente").wait_for()
+
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    assert "Reta Final (manual)" in page.get_by_test_id("final-sprint-badge").inner_text()
+
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    page.get_by_role("switch", name="Ativar Reta Final manualmente").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[role=\"switch\"]')?.getAttribute('aria-checked') === 'false'"
+                    )
+                    assert page.locator('[data-testid="final-sprint-badge"]').count() == 0
+
+                    # Iniciar Revisão Expressa (5 min): teto 10 questões reais
+                    page.get_by_role("button", name="Revisão Expressa (5 min)").click()
+                    page.get_by_text("10 questões prontas para esta sessão").wait_for()
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    t23_express_ov = check_world_overflow(page, "nic63_t23_express")
+                    assert_strict_world_copy(page, "nic63_t23_express")
+                    page.get_by_role("button", name="Iniciar Revisão 5 min").click()
+                    page.wait_for_url("**/estudar/questoes/sessao")
+                    page.get_by_test_id("question-official-origin").wait_for()
+
+                    # Exatamente 1 cronômetro regressivo, sidebar oculta, aria-live="off"
+                    assert page.locator("aside.guara-sidebar").count() == 0
+                    assert page.locator('[data-testid="zen-timer"]').count() == 1
+                    timer_el = page.get_by_test_id("zen-timer")
+                    assert timer_el.get_attribute("data-timer-mode") == "countdown"
+                    assert timer_el.get_attribute("aria-live") == "off"
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    t_start = timer_el.inner_text()
+                    assert t_start in ("05:00", "04:59", "04:58"), t_start
+
+                    # Responder q1 e pausar -> congelado -> retomar
+                    page.keyboard.press("a")
+                    page.keyboard.press("Enter")
+                    page.get_by_test_id("question-feedback-banner").wait_for()
+
+                    page.get_by_role("button", name="Pausar cronômetro").click()
+                    t_paused = timer_el.inner_text()
+                    page.wait_for_timeout(1500)
+                    assert timer_el.inner_text() == t_paused, (t_paused, timer_el.inner_text())
+                    page.get_by_role("button", name="Retomar cronômetro").click()
+
+                    t24_express_ov = check_world_overflow(page, "nic63_t24_express")
+                    assert_strict_world_copy(page, "nic63_t24_express")
+
+                    # Confirmar diálogo de saída: Continuar revisão mantém na sessão
+                    page.get_by_role("button", name="Sair").click()
+                    exit_dlg = page.get_by_role("dialog", name="Sair da Revisão Expressa?")
+                    exit_dlg.wait_for()
+                    exit_dlg.get_by_role("button", name="Continuar revisão").click()
+                    exit_dlg.wait_for(state="detached", timeout=5000)
+
+                    # Simular expiração via targetEndAtMs passado e recarregar -> ExpressReviewBanner limpo
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            const all = tx.objectStore('app_settings').getAll();
+                            all.onsuccess = () => {
+                              const rec = all.result.find((r) => r.key === 'active_question_session:exam-nic63');
+                              const parsed = JSON.parse(rec.value);
+                              parsed.countdown = {
+                                durationMs: 300000,
+                                remainingMs: 120000,
+                                targetEndAtMs: Date.now() - 2000,
+                                status: 'running',
+                              };
+                              tx.objectStore('app_settings').put({ ...rec, value: JSON.stringify(parsed) });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    banner = page.get_by_test_id("express-review-banner")
+                    banner.wait_for()
+                    banner_text = banner.inner_text()
+                    assert "Tempo encerrado" in banner_text and "100%" in banner_text
+                    assert "NaN" not in banner_text and "Infinity" not in banner_text
+                    assert page.get_by_role("link", name="Voltar para Estudar").get_attribute("href") == "/estudar"
+                    assert page.get_by_role("link", name="Voltar para Hoje").get_attribute("href") == "/hoje"
+                    banner_ov = check_world_overflow(page, "nic63_express_banner")
+
+                    nic63_db_checks = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['session_logs', 'question_attempts'], 'readonly');
+                            const lReq = tx.objectStore('session_logs').getAll();
+                            const aReq = tx.objectStore('question_attempts').getAll();
+                            tx.oncomplete = () => {
+                              db.close();
+                              resolve({
+                                sessionModes: lReq.result.map((r) => r.mode),
+                                sessionLogsCount: lReq.result.length,
+                                attemptsCount: aReq.result.length,
+                              });
+                            };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    assert nic63_db_checks["sessionLogsCount"] == 1, nic63_db_checks
+                    assert nic63_db_checks["sessionModes"] == ["express_5min"], nic63_db_checks
+                    assert nic63_db_checks["attemptsCount"] == 1, nic63_db_checks
+
+                    results["scenarios"]["nic63_express_review_and_final_sprint_happy"] = {
+                        "status": "PASS",
+                        "sprintContrastLight": t18_sprint_light["ratio"],
+                        "sprintContrastDark": t18_sprint_dark["ratio"],
+                        "singleCountdownVerified": True,
+                        "pauseFrozeTimer": True,
+                        "exitDialogVerified": True,
+                        "bannerReloadVerified": True,
+                        "dbChecks": nic63_db_checks,
+                        "overflowPx": {
+                            "t18Auto": t18_sprint_ov,
+                            "t23Express": t23_express_ov,
+                            "t24Express": t24_express_ov,
+                            "banner": banner_ov,
+                        },
+                    }
+                    ctx_nic63.close()
+
+                    # 27. NIC-63 matriz de erros (fila vazia G-04 sem timer, app_settings corrompido, sem data/passada sem NaN, countdown corrompido em reload)
+                    ctx_nic63_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic63_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    page.evaluate(
+                        """({ pastDate }) => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_profiles', 'app_settings'], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic63-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'Concurso Erros Express', category: 'Geral',
+                              questionFormat: 'a-e', targetExam: 'Analista', level: 'superior',
+                              aiGuidelines: '', radarArea: 'Geral', radarKeywords: [],
+                              examDate: pastDate, status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic63-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_exam_profile', value: 'exam-nic63-err',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-corrupt-fs', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'final_sprint_manual:exam-nic63-err', value: '{corrompido!',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })""",
+                        {"pastDate": date_minus_2},
+                    )
+
+                    # Prova passada + preferencia corrompida + fila vazia na Revisão Expressa
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    assert page.locator('[data-testid="final-sprint-badge"]').count() == 0
+                    assert "NaN" not in page.inner_text("main")
+                    page.get_by_role("button", name="Revisão Expressa (5 min)").click()
+                    page.get_by_test_id("questions-filter-empty").wait_for()
+                    assert page.get_by_role("link", name="Importar PDF de prova").get_attribute("href") == "/edital/provas/importar-pdf"
+                    assert page.locator('[data-testid="zen-timer"]').count() == 0
+
+                    # Prova sem data + preferencia corrompida em /hoje e /estudar/questoes
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('exam_profiles', 'readwrite');
+                            const g = tx.objectStore('exam_profiles').get('exam-nic63-err');
+                            g.onsuccess = () => {
+                              tx.objectStore('exam_profiles').put({ ...g.result, examDate: null });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    assert page.locator('[data-testid="final-sprint-badge"]').count() == 0
+                    assert page.get_by_role("switch", name="Ativar Reta Final manualmente").get_attribute("aria-checked") == "false"
+                    assert "NaN" not in page.inner_text("main")
+
+                    # Countdown corrompido em active_question_session -> recuperação limpa sem tela branca
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            tx.objectStore('app_settings').put({
+                              id: 'set-corrupt-express', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_question_session:exam-nic63-err',
+                              value: JSON.stringify({
+                                sessionId: 'corrupt-1', accountId: 'local', examProfileId: 'exam-nic63-err',
+                                mode: 'express_5min', questionIds: ['q-missing'], currentIndex: 0,
+                                answersByQuestionId: {}, startedAt: nowIso, updatedAt: nowIso,
+                                countdown: { durationMs: -5, remainingMs: 'bad', targetEndAtMs: null, status: 'weird' },
+                              }),
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    page.goto(f"{base_url}/estudar/questoes/sessao", wait_until="networkidle")
+                    page.get_by_role("heading", name="Nenhuma sessão ativa").wait_for()
+                    assert page.get_by_role("link", name="Escolher questões").get_attribute("href") == "/estudar/questoes"
+                    err_ov_nic63 = check_world_overflow(page, "nic63_error_matrix")
+                    assert_strict_world_copy(page, "nic63_error_matrix")
+
+                    results["scenarios"]["nic63_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyQueueNoTimer": True,
+                        "corruptManualFallbackFalse": True,
+                        "pastAndUndatedNoNan": True,
+                        "corruptCountdownRecoveredCleanly": True,
+                        "overflowPx": err_ov_nic63,
+                    }
+                    ctx_nic63_err.close()
             finally:
                 browser.close()
     finally:

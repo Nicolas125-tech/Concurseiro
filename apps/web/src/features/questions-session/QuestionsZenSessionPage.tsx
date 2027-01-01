@@ -1,21 +1,41 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useNavigate } from '@tanstack/react-router';
 import { BookOpen, CheckCircle2, Flag, Sparkles, Strikethrough, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  EXPRESS_REVIEW_DURATION_MS,
   computeAttemptAccuracy,
   evaluateQuestionAttempt,
+  getElapsedCountdownMs,
+  getRemainingMs,
   normalizeAnswerOption,
+  pauseCountdown,
+  resumeCountdown,
   type ActiveQuestionSessionState,
+  type CountdownTimerState,
   type ExplainMoreRouterExecutor,
   type ExplainMoreUseCaseResult,
   type Question,
   type QuestionAlternative,
   type QuestionReportReason,
   type QuestionSessionAnswerSnapshot,
+  type QuestionSessionFinishReason,
 } from '@guara/core';
 import type { ClockPort, IdGeneratorPort, ObjectStoragePort, StoragePort } from '@guara/core/ports';
-import { Badge, Button, GuaraMascot, buttonVariants, cn } from '@guara/design-system';
+import {
+  Badge,
+  Button,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  GuaraMascot,
+  buttonVariants,
+  cn,
+} from '@guara/design-system';
 import { objectStorageAdapter } from '../../lib/question-bank-client';
 import {
   CRYPTO_QUESTION_SESSION_ID_GEN,
@@ -40,6 +60,7 @@ import {
 import { useUiStore } from '../../stores/ui.store';
 import { useZenSessionStore } from '../../stores/zen-session.store';
 import { ExplainMorePanel } from './ExplainMorePanel';
+import { ExpressReviewBanner } from './ExpressReviewBanner';
 import { MaterialSplitPanel } from './MaterialSplitPanel';
 import { ReportQuestionDialog } from './ReportQuestionDialog';
 
@@ -181,6 +202,7 @@ export function QuestionsZenSessionPage({
   idGenerator = CRYPTO_QUESTION_SESSION_ID_GEN,
   aiRouter,
 }: QuestionsZenSessionPageProps) {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const storeAccountId = useUiStore((state) => state.activeAccountId);
   const storeActiveExamId = useUiStore((state) => state.activeExamProfileId);
@@ -191,12 +213,14 @@ export function QuestionsZenSessionPage({
   const setMaterialOpen = useZenSessionStore((state) => state.setMaterialOpen);
   const toggleMaterial = useZenSessionStore((state) => state.toggleMaterial);
   const configureZenSession = useZenSessionStore((state) => state.configureZenSession);
+  const setCountdownConfig = useZenSessionStore((state) => state.setCountdownConfig);
   const setProgressRatio = useZenSessionStore((state) => state.setProgressRatio);
   const resetZenSession = useZenSessionStore((state) => state.resetZenSession);
 
   const isDesktop = useIsDesktopSplit();
   const questionStartedAtRef = useRef<number>(clock.nowMs());
   const focusedOptionRef = useRef<string | null>(null);
+  const finishingExpressRef = useRef<string | null>(null);
 
   const [sessionDraft, setSessionDraft] = useState<{
     readonly scopeKey: string;
@@ -204,6 +228,7 @@ export function QuestionsZenSessionPage({
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [savingNotes, setSavingNotes] = useState(false);
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [actionErrorState, setActionErrorState] = useState<{
     readonly questionId: string;
     readonly message: string;
@@ -386,6 +411,165 @@ export function QuestionsZenSessionPage({
     [storage, sessionScopeKey],
   );
 
+  const isExpressSession = sessionState?.mode === 'express_5min' && Boolean(sessionState.countdown);
+
+  const finalizeExpressSession = useCallback(
+    async (reason: QuestionSessionFinishReason, navigateAfterExit = false) => {
+      if (!sessionState || sessionState.mode !== 'express_5min' || !sessionState.countdown) {
+        return;
+      }
+      if (sessionState.finishedAt || finishingExpressRef.current === sessionState.sessionId) {
+        if (navigateAfterExit) {
+          await navigate({ to: '/estudar/questoes' });
+        }
+        return;
+      }
+      finishingExpressRef.current = sessionState.sessionId;
+      const nowMs = clock.nowMs();
+      const nowIso = clock.nowIso();
+      const elapsedMs = getElapsedCountdownMs(sessionState.countdown, nowMs);
+      const remainingMs = reason === 'time_up' ? 0 : getRemainingMs(sessionState.countdown, nowMs);
+      const finishedCountdown: CountdownTimerState = {
+        ...sessionState.countdown,
+        remainingMs,
+        targetEndAtMs: null,
+        status: 'finished',
+      };
+
+      const answersList = Object.values(sessionState.answersByQuestionId);
+      const accuracy = computeAttemptAccuracy(answersList);
+      try {
+        await finalizeQuestionSessionLog({
+          storage,
+          clock,
+          idGenerator,
+          accountId,
+          sessionId: sessionState.sessionId,
+          totalQuestions: accuracy.valid > 0 ? accuracy.valid : accuracy.total,
+          correctQuestions: accuracy.correct,
+          elapsedMs,
+          subjectQuery: currentSubject?.name ?? 'Revisão Expressa',
+          ...(currentQuestion?.board ? { board: currentQuestion.board } : {}),
+          mode: 'express_5min',
+          startedAt: sessionState.startedAt,
+        });
+        await persistState({
+          ...sessionState,
+          countdown: finishedCountdown,
+          updatedAt: nowIso,
+          finishedAt: nowIso,
+          finishReason: reason,
+        });
+        await queryClient.invalidateQueries({
+          queryKey: questionSessionQueryKeys.all(accountId),
+        });
+        if (navigateAfterExit) {
+          setExitConfirmOpen(false);
+          await navigate({ to: '/estudar/questoes' });
+        }
+      } catch (error) {
+        finishingExpressRef.current = null;
+        setActionErrorState({
+          questionId: currentQuestion?.id ?? '',
+          message:
+            error instanceof Error
+              ? error.message
+              : 'Não foi possível encerrar a Revisão Expressa agora.',
+        });
+      }
+    },
+    [
+      sessionState,
+      clock,
+      storage,
+      idGenerator,
+      accountId,
+      currentSubject,
+      currentQuestion,
+      persistState,
+      queryClient,
+      navigate,
+    ],
+  );
+
+  const handleToggleExpressCountdown = useCallback(async () => {
+    if (!sessionState || sessionState.mode !== 'express_5min' || !sessionState.countdown || sessionState.finishedAt) {
+      return;
+    }
+    const nowMs = clock.nowMs();
+    const nextCountdown =
+      sessionState.countdown.status === 'running'
+        ? pauseCountdown(sessionState.countdown, nowMs)
+        : resumeCountdown(sessionState.countdown, nowMs);
+
+    if (nextCountdown.status === 'finished') {
+      await finalizeExpressSession('time_up');
+      return;
+    }
+
+    await persistState({
+      ...sessionState,
+      countdown: nextCountdown,
+      updatedAt: clock.nowIso(),
+    });
+  }, [sessionState, clock, finalizeExpressSession, persistState]);
+
+  useEffect(() => {
+    if (!sessionState || !isExpressSession || !sessionState.countdown) {
+      setCountdownConfig({
+        countdown: null,
+        countdownLabel: null,
+        onToggleCountdown: null,
+        onCountdownExpire: null,
+        exitGuardActive: false,
+        onRequestExit: null,
+      });
+      return;
+    }
+
+    const activeCountdown: CountdownTimerState = sessionState.finishedAt
+      ? { ...sessionState.countdown, targetEndAtMs: null, status: 'finished' }
+      : sessionState.countdown;
+
+    setCountdownConfig({
+      countdown: activeCountdown,
+      countdownLabel: 'Revisão Expressa',
+      onToggleCountdown: () => {
+        void handleToggleExpressCountdown();
+      },
+      onCountdownExpire: () => {
+        void finalizeExpressSession('time_up');
+      },
+      exitGuardActive: !sessionState.finishedAt,
+      onRequestExit: () => setExitConfirmOpen(true),
+    });
+  }, [
+    sessionState,
+    isExpressSession,
+    setCountdownConfig,
+    handleToggleExpressCountdown,
+    finalizeExpressSession,
+  ]);
+
+  useEffect(() => {
+    if (
+      !sessionState ||
+      !isExpressSession ||
+      sessionState.finishedAt ||
+      !sessionState.countdown ||
+      sessionState.countdown.status !== 'running'
+    ) {
+      return;
+    }
+    if (getRemainingMs(sessionState.countdown, clock.nowMs()) === 0) {
+      const timerId = globalThis.setTimeout(() => {
+        void finalizeExpressSession('time_up');
+      }, 0);
+      return () => globalThis.clearTimeout(timerId);
+    }
+    return undefined;
+  }, [sessionState, isExpressSession, clock, finalizeExpressSession]);
+
   const handleSelectOption = useCallback(
     async (optionCode: string) => {
       if (!sessionState || !currentQuestion || currentQuestion.answerStatus === 'annulled' || currentAnswer.confirmed) {
@@ -546,8 +730,23 @@ export function QuestionsZenSessionPage({
       if (isLast) {
         const allEntries = Object.values(workingAnswers);
         const accuracy = computeAttemptAccuracy(allEntries);
-        const totalElapsedMs = Math.max(0, Date.parse(nowIso) - Date.parse(sessionState.startedAt));
-        const subjectQuery = currentSubject?.name ?? 'Questões reais';
+        const isExpress = sessionState.mode === 'express_5min' && Boolean(sessionState.countdown);
+        const nowMs = clock.nowMs();
+        const totalElapsedMs =
+          isExpress && sessionState.countdown
+            ? getElapsedCountdownMs(sessionState.countdown, nowMs)
+            : Math.max(0, Date.parse(nowIso) - Date.parse(sessionState.startedAt));
+        const subjectQuery =
+          currentSubject?.name ?? (isExpress ? 'Revisão Expressa' : 'Questões reais');
+        const finishedCountdown: CountdownTimerState | undefined =
+          isExpress && sessionState.countdown
+            ? {
+                ...sessionState.countdown,
+                remainingMs: getRemainingMs(sessionState.countdown, nowMs),
+                targetEndAtMs: null,
+                status: 'finished',
+              }
+            : sessionState.countdown;
         await finalizeQuestionSessionLog({
           storage,
           clock,
@@ -559,6 +758,7 @@ export function QuestionsZenSessionPage({
           elapsedMs: totalElapsedMs,
           subjectQuery,
           board: currentQuestion.board,
+          ...(isExpress ? { mode: 'express_5min' as const } : { mode: 'standard' as const }),
           startedAt: sessionState.startedAt,
         });
         await persistState({
@@ -567,6 +767,8 @@ export function QuestionsZenSessionPage({
           currentIndex: safeIndex,
           updatedAt: nowIso,
           finishedAt: nowIso,
+          finishReason: 'completed',
+          ...(finishedCountdown ? { countdown: finishedCountdown } : {}),
         });
         await queryClient.invalidateQueries({
           queryKey: questionSessionQueryKeys.all(accountId),
@@ -673,6 +875,7 @@ export function QuestionsZenSessionPage({
       }
       if (
         reportOpen ||
+        exitConfirmOpen ||
         quickModalOpen ||
         (!isDesktop && materialOpen) ||
         document.querySelector('[role="dialog"]') !== null
@@ -742,6 +945,7 @@ export function QuestionsZenSessionPage({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [
     reportOpen,
+    exitConfirmOpen,
     quickModalOpen,
     isDesktop,
     materialOpen,
@@ -811,6 +1015,19 @@ export function QuestionsZenSessionPage({
   }
 
   if (sessionState.finishedAt) {
+    if (sessionState.mode === 'express_5min') {
+      const durationMs = sessionState.countdown?.durationMs ?? EXPRESS_REVIEW_DURATION_MS;
+      const remainingMs = sessionState.countdown?.remainingMs ?? 0;
+      const elapsedMs = Math.max(0, durationMs - remainingMs);
+      return (
+        <ExpressReviewBanner
+          answers={Object.values(sessionState.answersByQuestionId)}
+          elapsedMs={elapsedMs}
+          finishReason={sessionState.finishReason ?? 'completed'}
+        />
+      );
+    }
+
     return (
       <div
         data-testid="question-session-summary"
@@ -1147,6 +1364,30 @@ export function QuestionsZenSessionPage({
         onOpenChange={setReportOpen}
         onSubmit={handleSubmitReport}
       />
+
+      <Dialog open={exitConfirmOpen} onOpenChange={setExitConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Sair da Revisão Expressa?</DialogTitle>
+            <DialogDescription>
+              Suas tentativas já respondidas ficam salvas neste dispositivo.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}>
+              Continuar revisão
+            </DialogClose>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => void finalizeExpressSession('exited', true)}
+            >
+              Encerrar e sair
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -3,9 +3,13 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { RotateCcw } from 'lucide-react';
 import { useMemo, useState, useTransition } from 'react';
 import {
+  EXPRESS_REVIEW_DURATION_MS,
   QUESTION_SESSION_DEFAULT_TARGET_ACCURACY,
   QUESTION_SESSION_VOLUMES,
+  createCountdown,
   filterEligibleRealQuestions,
+  resolveFinalSprintStatus,
+  selectExpressReviewQueue,
   selectReinforcementQuestions,
   selectWeightedQuestions,
   type ActiveQuestionSessionState,
@@ -23,6 +27,11 @@ import {
   cn,
 } from '@guara/design-system';
 import {
+  fetchFinalSprintManualEnabled,
+  finalSprintQueryKeys,
+  updateFinalSprintManualEnabled,
+} from '../../lib/final-sprint-client';
+import {
   CRYPTO_QUESTION_SESSION_ID_GEN,
   SYSTEM_QUESTION_SESSION_CLOCK,
   fetchQuestionSessionPool,
@@ -37,6 +46,7 @@ import {
   syllabusQueryKeys,
 } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
+import { FinalSprintBadge } from './FinalSprintBadge';
 
 export interface QuestionsFilterPageProps {
   readonly storage?: StoragePort;
@@ -66,6 +76,7 @@ export function QuestionsFilterPage({
   const [year, setYear] = useState('');
   const [volume, setVolume] = useState<QuestionSessionVolume>(10);
   const [starting, setStarting] = useState(false);
+  const [togglingSprint, setTogglingSprint] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
@@ -95,6 +106,25 @@ export function QuestionsFilterPage({
         : Promise.resolve({ questionIds: [], topicIds: [] }),
     enabled: Boolean(activeExamId && openErrorsPort),
   });
+
+  const { data: finalSprintManual = false } = useQuery({
+    queryKey: finalSprintQueryKeys.manual(accountId, activeExamId),
+    queryFn: () => fetchFinalSprintManualEnabled(activeExamId!, storage, accountId),
+    enabled: Boolean(activeExamId),
+  });
+
+  const finalSprintStatus = useMemo(
+    () =>
+      activeExam
+        ? resolveFinalSprintStatus(
+            activeExam.examDate,
+            clock.nowIso(),
+            finalSprintManual,
+            activeExam.status,
+          )
+        : null,
+    [activeExam, clock, finalSprintManual],
+  );
 
   const allEligibleQuestions = useMemo(() => {
     if (!pool) {
@@ -146,6 +176,26 @@ export function QuestionsFilterPage({
     };
 
     const nowMs = clock.nowMs();
+    const isFinalSprint = finalSprintStatus?.active ?? false;
+    if (mode === 'express_5min') {
+      return selectExpressReviewQueue({
+        questions: pool.questions,
+        packages: pool.packages,
+        attempts: pool.attempts,
+        examTopicLinks: pool.examTopicLinks,
+        dueReviewQuestionIds: openErrorRefs.questionIds,
+        dueReviewTopicIds: openErrorRefs.topicIds,
+        finalSprint: isFinalSprint,
+        filters: {
+          ...(subjectId ? { subjectId } : {}),
+          ...(topicId ? { topicId } : {}),
+          ...(board ? { board } : {}),
+          ...(parsedYear !== undefined && Number.isInteger(parsedYear) ? { year: parsedYear } : {}),
+        },
+        nowMs,
+      });
+    }
+
     if (mode === 'reinforcement') {
       return selectReinforcementQuestions({
         questions: pool.questions,
@@ -154,6 +204,9 @@ export function QuestionsFilterPage({
         examTopicLinks: pool.examTopicLinks,
         openErrorQuestionIds: openErrorRefs.questionIds,
         openErrorTopicIds: openErrorRefs.topicIds,
+        dueReviewQuestionIds: openErrorRefs.questionIds,
+        dueReviewTopicIds: openErrorRefs.topicIds,
+        finalSprint: isFinalSprint,
         filters,
         nowMs,
       });
@@ -164,10 +217,42 @@ export function QuestionsFilterPage({
       packages: pool.packages,
       attempts: pool.attempts,
       examTopicLinks: pool.examTopicLinks,
+      dueReviewQuestionIds: openErrorRefs.questionIds,
+      dueReviewTopicIds: openErrorRefs.topicIds,
+      finalSprint: isFinalSprint,
       filters,
       nowMs,
     });
-  }, [pool, mode, subjectId, topicId, board, year, volume, clock, openErrorRefs]);
+  }, [pool, mode, subjectId, topicId, board, year, volume, clock, openErrorRefs, finalSprintStatus]);
+
+  async function handleToggleFinalSprint(nextEnabled: boolean) {
+    if (!activeExamId) {
+      return;
+    }
+    setTogglingSprint(true);
+    setStartError(null);
+    try {
+      await updateFinalSprintManualEnabled({
+        examProfileId: activeExamId,
+        enabled: nextEnabled,
+        storage,
+        accountId,
+        clock,
+        idGenerator,
+      });
+      await queryClient.invalidateQueries({
+        queryKey: finalSprintQueryKeys.all(accountId),
+      });
+    } catch (error) {
+      setStartError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível atualizar a preferência de Reta Final agora.',
+      );
+    } finally {
+      setTogglingSprint(false);
+    }
+  }
 
   const hasActiveFilters = Boolean(subjectId || topicId || board || year);
   const isLoading = profilesLoading || (Boolean(activeExamId) && poolLoading);
@@ -188,7 +273,9 @@ export function QuestionsFilterPage({
     setStarting(true);
     setStartError(null);
     try {
+      const nowMs = clock.nowMs();
       const nowIso = clock.nowIso();
+      const isExpress = mode === 'express_5min';
       const sessionState: ActiveQuestionSessionState = {
         sessionId: idGenerator.generate(),
         accountId,
@@ -199,6 +286,10 @@ export function QuestionsFilterPage({
         answersByQuestionId: {},
         startedAt: nowIso,
         updatedAt: nowIso,
+        ...(isExpress
+          ? { countdown: createCountdown(EXPRESS_REVIEW_DURATION_MS, nowMs) }
+          : {}),
+        ...(finalSprintStatus?.active ? { finalSprintActive: true } : {}),
       };
       await saveActiveQuestionSession(sessionState, storage);
       await queryClient.invalidateQueries({
@@ -282,8 +373,19 @@ export function QuestionsFilterPage({
         </section>
       ) : (
         <div className="flex min-w-0 flex-col gap-6">
-          <section aria-label="Modo de seleção" className="flex flex-col gap-2 border-b border-border pb-6">
-            <span className="text-sm font-semibold text-foreground">Modo da sessão</span>
+          <section aria-label="Modo de seleção" className="flex flex-col gap-3 border-b border-border pb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="text-sm font-semibold text-foreground">Modo da sessão</span>
+              {finalSprintStatus ? (
+                <FinalSprintBadge
+                  status={finalSprintStatus}
+                  showManualToggle
+                  manualEnabled={finalSprintManual}
+                  busy={togglingSprint}
+                  onToggleManual={(next) => void handleToggleFinalSprint(next)}
+                />
+              ) : null}
+            </div>
             <ToggleGroup
               aria-label="Escolher modo da sessão"
               className="w-fit flex-wrap"
@@ -304,11 +406,21 @@ export function QuestionsFilterPage({
               >
                 Reforço
               </ToggleGroupItem>
+              <ToggleGroupItem
+                value="express_5min"
+                aria-pressed={mode === 'express_5min'}
+                data-pressed={mode === 'express_5min' ? '' : undefined}
+                onClick={() => startTransition(() => setMode('express_5min'))}
+              >
+                Revisão Expressa (5 min)
+              </ToggleGroupItem>
             </ToggleGroup>
             <p className="prose-measure text-xs text-muted-foreground">
               {mode === 'weighted'
                 ? 'Prioriza matérias de maior peso, menor acerto histórico e maior tempo sem revisar.'
-                : 'Reúne apenas questões reais de tópicos abaixo de 70% de acerto ou com erros abertos.'}
+                : mode === 'reinforcement'
+                  ? 'Reúne apenas questões reais de tópicos abaixo de 70% de acerto ou com erros abertos.'
+                  : 'Até 10 questões reais prioritárias em 5 minutos, com cronômetro regressivo único em modo foco.'}
             </p>
           </section>
 
@@ -406,22 +518,31 @@ export function QuestionsFilterPage({
           </section>
 
           <section aria-label="Volume de questões" className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-semibold text-foreground">Volume</span>
-              <ToggleGroup aria-label="Quantidade de questões">
-                {QUESTION_SESSION_VOLUMES.map((item) => (
-                  <ToggleGroupItem
-                    key={item}
-                    value={String(item)}
-                    aria-pressed={volume === item}
-                    data-pressed={volume === item ? '' : undefined}
-                    onClick={() => startTransition(() => setVolume(item))}
-                  >
-                    <span className="font-mono tabular">{item}</span>
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            </div>
+            {mode === 'express_5min' ? (
+              <div className="flex flex-col gap-1">
+                <span className="text-sm font-semibold text-foreground">Duração fixa</span>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  5 min · até 10 questões reais prioritárias
+                </p>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <span className="text-sm font-semibold text-foreground">Volume</span>
+                <ToggleGroup aria-label="Quantidade de questões">
+                  {QUESTION_SESSION_VOLUMES.map((item) => (
+                    <ToggleGroupItem
+                      key={item}
+                      value={String(item)}
+                      aria-pressed={volume === item}
+                      data-pressed={volume === item ? '' : undefined}
+                      onClick={() => startTransition(() => setVolume(item))}
+                    >
+                      <span className="font-mono tabular">{item}</span>
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              </div>
+            )}
 
             {hasActiveFilters ? (
               <Button type="button" variant="ghost" size="sm" onClick={handleClearFilters}>
@@ -490,7 +611,7 @@ export function QuestionsFilterPage({
                 disabled={starting}
                 onClick={() => void handleStartSession()}
               >
-                Iniciar sessão
+                {mode === 'express_5min' ? 'Iniciar Revisão 5 min' : 'Iniciar sessão'}
               </Button>
             </div>
           )}

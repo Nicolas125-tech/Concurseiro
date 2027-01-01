@@ -36,6 +36,7 @@ export interface BackupSessionLogRecord extends EntityRecord {
   readonly correctQuestions: number;
   readonly subjectQuery: string;
   readonly board?: string;
+  readonly mode?: 'standard' | 'express_5min';
   readonly durationSeconds?: number;
   readonly durationMinutes?: number;
 }

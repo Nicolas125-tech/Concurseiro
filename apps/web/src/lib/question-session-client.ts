@@ -19,6 +19,7 @@ import {
   type Topic,
 } from '@guara/core';
 import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
+import { CountdownTimerStateSchema } from '@guara/shared-schemas';
 import { createWebAiRouter } from './ai-client';
 import {
   DEFAULT_LOCAL_ACCOUNT_ID,
@@ -106,22 +107,42 @@ function isValidActiveSession(
     return false;
   }
   const candidate = raw as Partial<ActiveQuestionSessionState>;
-  return (
-    typeof candidate.sessionId === 'string' &&
-    candidate.sessionId.length > 0 &&
-    candidate.accountId === accountId &&
-    candidate.examProfileId === examProfileId &&
-    (candidate.mode === 'weighted' || candidate.mode === 'reinforcement') &&
-    Array.isArray(candidate.questionIds) &&
-    candidate.questionIds.every((id) => typeof id === 'string' && id.length > 0) &&
-    typeof candidate.currentIndex === 'number' &&
-    Number.isInteger(candidate.currentIndex) &&
-    candidate.currentIndex >= 0 &&
-    candidate.answersByQuestionId !== null &&
-    typeof candidate.answersByQuestionId === 'object' &&
-    typeof candidate.startedAt === 'string' &&
-    typeof candidate.updatedAt === 'string'
-  );
+  const validMode =
+    candidate.mode === 'weighted' ||
+    candidate.mode === 'reinforcement' ||
+    candidate.mode === 'express_5min';
+  if (
+    typeof candidate.sessionId !== 'string' ||
+    candidate.sessionId.length === 0 ||
+    candidate.accountId !== accountId ||
+    candidate.examProfileId !== examProfileId ||
+    !validMode ||
+    !Array.isArray(candidate.questionIds) ||
+    !candidate.questionIds.every((id) => typeof id === 'string' && id.length > 0) ||
+    typeof candidate.currentIndex !== 'number' ||
+    !Number.isInteger(candidate.currentIndex) ||
+    candidate.currentIndex < 0 ||
+    candidate.answersByQuestionId === null ||
+    typeof candidate.answersByQuestionId !== 'object' ||
+    typeof candidate.startedAt !== 'string' ||
+    typeof candidate.updatedAt !== 'string'
+  ) {
+    return false;
+  }
+
+  if (candidate.mode === 'express_5min') {
+    const countdownResult = CountdownTimerStateSchema.safeParse(candidate.countdown);
+    if (!countdownResult.success) {
+      return false;
+    }
+  } else if (candidate.countdown !== undefined) {
+    const countdownResult = CountdownTimerStateSchema.safeParse(candidate.countdown);
+    if (!countdownResult.success) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export async function loadActiveQuestionSession(
@@ -204,6 +225,7 @@ export async function finalizeQuestionSessionLog(params: {
   readonly elapsedMs: number;
   readonly subjectQuery: string;
   readonly board?: string;
+  readonly mode?: 'standard' | 'express_5min';
   readonly startedAt: string;
 }): Promise<void> {
   await recordQuestionSessionLogUseCase({
@@ -217,6 +239,7 @@ export async function finalizeQuestionSessionLog(params: {
     elapsedMs: params.elapsedMs,
     subjectQuery: params.subjectQuery,
     ...(params.board ? { board: params.board } : {}),
+    ...(params.mode ? { mode: params.mode } : {}),
     startedAt: params.startedAt,
   });
 }

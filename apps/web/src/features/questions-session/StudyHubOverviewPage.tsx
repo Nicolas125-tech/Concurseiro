@@ -1,8 +1,15 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ArrowRight, BookOpenCheck, ClipboardList, GraduationCap, MessageSquareText } from 'lucide-react';
-import type { StoragePort } from '@guara/core/ports';
+import { useMemo } from 'react';
+import { resolveFinalSprintStatus } from '@guara/core';
+import type { ClockPort, StoragePort } from '@guara/core/ports';
 import { GuaraMascot, buttonVariants, cn } from '@guara/design-system';
+import {
+  fetchFinalSprintManualEnabled,
+  finalSprintQueryKeys,
+} from '../../lib/final-sprint-client';
+import { SYSTEM_QUESTION_SESSION_CLOCK } from '../../lib/question-session-client';
 import { storageAdapter } from '../../lib/storage-client';
 import {
   fetchActiveExamProfileId,
@@ -11,10 +18,12 @@ import {
   syllabusQueryKeys,
 } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
+import { FinalSprintBadge } from './FinalSprintBadge';
 
 export interface StudyHubOverviewPageProps {
   readonly storage?: StoragePort;
   readonly accountId?: string;
+  readonly clock?: ClockPort;
 }
 
 const STUDY_DESTINATIONS = [
@@ -47,6 +56,7 @@ const STUDY_DESTINATIONS = [
 export function StudyHubOverviewPage({
   storage = storageAdapter,
   accountId: accountIdProp,
+  clock = SYSTEM_QUESTION_SESSION_CLOCK,
 }: StudyHubOverviewPageProps) {
   const storeAccountId = useUiStore((state) => state.activeAccountId);
   const storeActiveExamId = useUiStore((state) => state.activeExamProfileId);
@@ -64,13 +74,35 @@ export function StudyHubOverviewPage({
   const activeExamId = resolveEffectiveActiveExamId(profiles, storedExamId, storeActiveExamId);
   const activeExam = profiles.find((item) => item.id === activeExamId) ?? null;
 
+  const { data: finalSprintManual = false } = useQuery({
+    queryKey: finalSprintQueryKeys.manual(accountId, activeExamId),
+    queryFn: () => fetchFinalSprintManualEnabled(activeExamId!, storage, accountId),
+    enabled: Boolean(activeExamId),
+  });
+
+  const finalSprintStatus = useMemo(
+    () =>
+      activeExam
+        ? resolveFinalSprintStatus(
+            activeExam.examDate,
+            clock.nowIso(),
+            finalSprintManual,
+            activeExam.status,
+          )
+        : null,
+    [activeExam, clock, finalSprintManual],
+  );
+
   return (
     <div className="guara-page flex min-w-0 flex-col gap-8">
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
-            Estudar
-          </h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
+              Estudar
+            </h1>
+            {finalSprintStatus ? <FinalSprintBadge status={finalSprintStatus} /> : null}
+          </div>
           <p className="text-sm text-muted-foreground">
             {activeExam ? activeExam.name : 'Escolha como prefere avançar nos estudos hoje.'}
           </p>

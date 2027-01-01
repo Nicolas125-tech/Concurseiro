@@ -91,6 +91,7 @@ export interface RecordQuestionSessionLogInput {
   readonly elapsedMs: number;
   readonly subjectQuery: string;
   readonly board?: string;
+  readonly mode?: 'standard' | 'express_5min';
   readonly startedAt?: string;
 }
 
@@ -100,6 +101,17 @@ export async function recordQuestionSessionLogUseCase(
   const totalQuestions = Math.max(0, Math.floor(input.totalQuestions));
   if (totalQuestions <= 0) {
     return null;
+  }
+
+  const idempotencyKey = `question-session:${input.sessionId}`;
+  const existingLogs = await input.storage.list<SessionLogLike>('session_logs', {
+    accountId: input.accountId,
+  });
+  const existing = existingLogs.find(
+    (entry) => !entry.deletedAt && entry.idempotencyKey === idempotencyKey,
+  );
+  if (existing) {
+    return existing;
   }
 
   const correctQuestions = Math.min(
@@ -124,11 +136,12 @@ export async function recordQuestionSessionLogUseCase(
     deletedAt: null,
     revision: 1,
     startedAt: input.startedAt ?? nowIso,
-    idempotencyKey: `question-session:${input.sessionId}`,
+    idempotencyKey,
     totalQuestions,
     correctQuestions,
     subjectQuery: cleanSubject,
     ...(cleanBoard ? { board: cleanBoard } : {}),
+    ...(input.mode ? { mode: input.mode } : {}),
     ...(countsAsNetHours
       ? {
           durationSeconds: elapsedSeconds,
