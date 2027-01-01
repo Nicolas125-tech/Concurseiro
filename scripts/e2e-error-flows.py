@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 100, snapshot_db["version"]
+                assert snapshot_db["version"] == 110, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 100, nic58_db_counts
+                assert nic58_db_counts["version"] == 110, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 100, nic60_db_ver
+                    assert nic60_db_ver["version"] == 110, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3570,7 +3570,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic62_db_ver == {
-                        "version": 100,
+                        "version": 110,
                         "hasAttempts": True,
                         "hasReports": True,
                     }, nic62_db_ver
@@ -4591,7 +4591,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic64_db_info == {"version": 100, "hasMockRuns": True}, nic64_db_info
+                    assert nic64_db_info == {"version": 110, "hasMockRuns": True}, nic64_db_info
 
                     # Flow A: Cebraspe + Prova real em T-25 -> T-26 -> T-27
                     page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
@@ -4933,7 +4933,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic65_db_info == {"version": 100, "hasErrorEntries": True}, nic65_db_info
+                    assert nic65_db_info == {"version": 110, "hasErrorEntries": True}, nic65_db_info
 
                     page.goto(f"{base_url}/revisar/erros", wait_until="networkidle")
                     page.get_by_text("Questão importada da caixa de simulados sobre revogação.").wait_for()
@@ -5232,7 +5232,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic66_db_info == {
-                        "version": 100,
+                        "version": 110,
                         "hasDecks": True,
                         "hasCards": True,
                     }, nic66_db_info
@@ -5543,6 +5543,441 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic66,
                     }
                     ctx_nic66_err.close()
+
+                    # 34. NIC-67 fluxo feliz: Dexie v11, chip silencioso G-02, Pomodoro/Livre Estudo/Trabalho/Manual, reload sem perda de segundos, >=1min / <1min, reflexo em Hoje, C-04 integrado com NIC-66 e NIC-64
+                    ctx_nic67 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic67.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    nic67_db_info = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['subjects', 'session_logs'], 'readwrite');
+                            const idxNames = Array.from(tx.objectStore('session_logs').indexNames);
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic67-adm', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'dir-adm-nic67',
+                              name: 'Direito Administrativo',
+                            });
+                            tx.oncomplete = () => {
+                              const info = {
+                                version: db.version,
+                                hasSubjectIdx: idxNames.includes('[accountId+subjectId]'),
+                                hasStartedIdx: idxNames.includes('[accountId+startedAt]'),
+                                hasModeIdx: idxNames.includes('mode'),
+                              };
+                              db.close();
+                              resolve(info);
+                            };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    assert nic67_db_info == {
+                        "version": 110,
+                        "hasSubjectIdx": True,
+                        "hasStartedIdx": True,
+                        "hasModeIdx": True,
+                    }, nic67_db_info
+
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    chip = page.get_by_test_id("focus-footer-chip")
+                    chip.wait_for()
+                    assert chip.get_attribute("data-focus-status") == "idle"
+                    assert page.locator('[data-testid="focus-footer-elapsed"]').count() == 0
+
+                    # Abrir G-02 e iniciar Pomodoro -> chip ganha destaque ativo
+                    chip.click()
+                    pop = page.get_by_test_id("focus-popover")
+                    pop.wait_for()
+                    assert pop.get_by_test_id("focus-popover-clock").get_attribute("aria-live") == "off"
+                    assert pop.get_by_test_id("focus-timer-announcement").get_attribute("aria-live") == "polite"
+                    assert pop.locator("circle.guara-focus-ring-progress").count() == 1
+                    pop.get_by_role("button", name="Iniciar").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"focus-footer-chip\"]')?.getAttribute('data-focus-status') === 'running'"
+                    )
+                    page.get_by_test_id("focus-footer-elapsed").wait_for()
+
+                    # Pausar, simular 125s acumulados no storage e recarregar -> zero perda de segundos
+                    pop.get_by_role("button", name="Pausar").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"focus-footer-chip\"]')?.getAttribute('data-focus-status') === 'paused'"
+                    )
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            const all = tx.objectStore('app_settings').getAll();
+                            all.onsuccess = () => {
+                              const item = all.result.find(r => r.key === 'focus_timer_active');
+                              const parsed = JSON.parse(item.value);
+                              tx.objectStore('app_settings').put({
+                                ...item,
+                                value: JSON.stringify({ ...parsed, accumulatedMs: 125000, startedAtMs: null, status: 'paused' }),
+                              });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    assert page.get_by_test_id("focus-footer-chip").get_attribute("data-focus-status") == "paused"
+                    assert page.get_by_test_id("focus-footer-elapsed").inner_text() == "02:05"
+
+                    # Encerrar sessão >= 1 min -> grava em session_logs e reflete em Hoje
+                    page.get_by_test_id("focus-footer-chip").click()
+                    pop = page.get_by_test_id("focus-popover")
+                    pop.wait_for()
+                    pop.get_by_role("button", name="Encerrar").click()
+                    page.get_by_text("Foco na semana: 2 min").wait_for()
+
+                    # Sessão < 1 min não grava em session_logs
+                    pop.get_by_role("tab", name="Livre").click()
+                    pop.get_by_role("button", name="Estudo").click()
+                    pop.get_by_role("button", name="Iniciar").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"focus-footer-chip\"]')?.getAttribute('data-focus-status') === 'running'"
+                    )
+                    pop.get_by_role("button", name="Encerrar").click()
+                    page.get_by_role("status").filter(
+                        has_text="Sessão menor que 1 minuto não foi registrada"
+                    ).first.wait_for()
+                    logs_after_short = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('session_logs', 'readonly');
+                            const all = tx.objectStore('session_logs').getAll();
+                            all.onsuccess = () => { db.close(); resolve(all.result.length); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert logs_after_short == 1, logs_after_short
+
+                    # Livre Trabalho >= 1 min (90s simulados) + Manual Estudo 45 min
+                    pop.get_by_role("button", name="Trabalho").click()
+                    pop.get_by_role("button", name="Iniciar").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"focus-footer-chip\"]')?.getAttribute('data-focus-status') === 'running'"
+                    )
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            const all = tx.objectStore('app_settings').getAll();
+                            all.onsuccess = () => {
+                              const item = all.result.find(r => r.key === 'focus_timer_active');
+                              const parsed = JSON.parse(item.value);
+                              tx.objectStore('app_settings').put({
+                                ...item,
+                                value: JSON.stringify({ ...parsed, accumulatedMs: 90000, startedAtMs: null, status: 'paused' }),
+                              });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("focus-footer-chip").click()
+                    pop = page.get_by_test_id("focus-popover")
+                    pop.wait_for()
+                    pop.get_by_role("button", name="Encerrar").click()
+                    page.get_by_text("Estudo: 2 min · Trabalho: 1 min").wait_for()
+
+                    pop.get_by_role("tab", name="Manual").click()
+                    pop.get_by_label("Minutos").fill("45")
+                    pop.get_by_role("button", name="Registrar tempo").click()
+                    page.get_by_text("Estudo: 47 min · Trabalho: 1 min").wait_for()
+
+                    # Validar popover mobile contido no viewport em 480/360/320 px
+                    mobile_pop_bounds: dict[str, dict[str, float]] = {}
+                    for vp_w in (480, 360, 320):
+                        page.set_viewport_size({"width": vp_w, "height": 800})
+                        page.wait_for_timeout(80)
+                        m_pop = page.get_by_test_id("focus-popover")
+                        m_box = m_pop.bounding_box()
+                        assert m_box is not None, f"Popover sem boundingBox em {vp_w}px"
+                        assert m_box["x"] >= 0 and m_box["x"] + m_box["width"] <= vp_w, (
+                            f"Popover recortado em {vp_w}px: {m_box}"
+                        )
+                        mobile_pop_bounds[str(vp_w)] = {
+                            "x": round(m_box["x"], 2),
+                            "right": round(m_box["x"] + m_box["width"], 2),
+                        }
+                    page.set_viewport_size({"width": 1280, "height": 800})
+                    pop.get_by_role("button", name="Fechar foco").click()
+
+                    # C-04 (/config/estudo): alterar Pomodoro, SM-2 e Simulado, recarregar e checar consumo em NIC-64/NIC-66
+                    page.goto(f"{base_url}/config/estudo", wait_until="networkidle")
+                    page.get_by_role("heading", name="Estudo e foco").wait_for()
+                    c04_light_h1 = measure_contrast(page, "h1")
+                    assert (c04_light_h1["ratio"] or 0) >= 4.5, c04_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(100)
+                    c04_dark_h1 = measure_contrast(page, "h1")
+                    assert (c04_dark_h1["ratio"] or 0) >= 4.5, c04_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    c04_ov = check_nic64_overflow(page, "nic67_c04")
+                    for vp_w in (480, 360, 320):
+                        page.set_viewport_size({"width": vp_w, "height": 800})
+                        page.wait_for_timeout(80)
+                        save_box = page.get_by_role("button", name="Salvar preferências").bounding_box()
+                        assert save_box is not None and save_box["x"] >= 0 and save_box["x"] + save_box["width"] <= vp_w, (
+                            f"Botão Salvar preferências recortado em {vp_w}px: {save_box}"
+                        )
+                    page.set_viewport_size({"width": 1280, "height": 800})
+                    assert_strict_world_copy(page, "nic67_c04")
+
+                    page.locator("#c04-pomo-focus").fill("40")
+                    page.locator("#c04-sm2-limit").fill("35")
+                    page.locator("#c04-mock-format").select_option("standard")
+                    page.locator("#c04-mock-mode").select_option("training")
+                    page.get_by_role("button", name="Salvar preferências").click()
+                    page.get_by_text("Preferências de estudo e foco salvas neste dispositivo.").wait_for()
+                    page.reload(wait_until="networkidle")
+                    assert page.locator("#c04-pomo-focus").input_value() == "40"
+                    assert page.locator("#c04-sm2-limit").input_value() == "35"
+                    assert page.locator("#c04-mock-format").input_value() == "standard"
+                    assert page.locator("#c04-mock-mode").input_value() == "training"
+
+                    sm2_synced = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readonly');
+                            const all = tx.objectStore('app_settings').getAll();
+                            all.onsuccess = () => {
+                              const s = all.result.find(r => r.key === 'sm2_daily_limit');
+                              db.close();
+                              resolve(s ? s.value : null);
+                            };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert sm2_synced == "35", sm2_synced
+
+                    # Verificar consumo em T-25 (NIC-64)
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_profiles', 'app_settings'], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic67', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'Concurso Foco', category: 'Geral',
+                              questionFormat: 'a-e', targetExam: 'Analista', level: 'superior',
+                              aiGuidelines: '', radarArea: 'Geral', radarKeywords: [], status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic67', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_exam_profile', value: 'exam-nic67',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
+                    assert page.get_by_role("button", name=re.compile(r"^Múltipla escolha")).get_attribute("aria-pressed") == "true"
+                    assert page.get_by_role("button", name=re.compile(r"^Treino")).get_attribute("aria-pressed") == "true"
+
+                    results["scenarios"]["nic67_focus_timer_happy"] = {
+                        "status": "PASS",
+                        "dbInfo": nic67_db_info,
+                        "shortSessionDiscarded": True,
+                        "weeklyFocusReflectedInToday": "Estudo: 47 min · Trabalho: 1 min",
+                        "mobilePopoverBounds": mobile_pop_bounds,
+                        "c04ContrastLightH1": c04_light_h1["ratio"],
+                        "c04ContrastDarkH1": c04_dark_h1["ratio"],
+                        "sm2SyncedValue": sm2_synced,
+                        "mockDefaultsConsumed": True,
+                        "overflowPx": c04_ov,
+                    }
+                    ctx_nic67.close()
+
+                    # 35. NIC-67 matriz de erros (§7: entradas inválidas C-04/G-02 Manual, reload em running, storage corrompido, AudioContext bloqueado, conflito Zen AC-87 e rota inválida)
+                    ctx_nic67_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic67_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # 7.1 Entradas inválidas em C-04 (role="alert" único preservando valor)
+                    page.goto(f"{base_url}/config/estudo", wait_until="networkidle")
+                    page.locator("#c04-sm2-limit").wait_for()
+                    for field_sel, bad_val in (
+                        ("#c04-pomo-focus", "5"),
+                        ("#c04-sm2-limit", "0"),
+                        ("#c04-sm2-limit", "500"),
+                    ):
+                        page.locator(field_sel).fill(bad_val)
+                        page.get_by_role("button", name="Salvar preferências").click()
+                        assert page.locator('[role="alert"]').count() == 1
+                        assert page.locator(field_sel).input_value() == bad_val
+
+                    # 7.1b Entradas inválidas no lançamento manual de G-02
+                    page.get_by_test_id("focus-footer-chip").click()
+                    pop_e = page.get_by_test_id("focus-popover")
+                    pop_e.wait_for()
+                    pop_e.get_by_role("tab", name="Manual").click()
+                    for bad_min in ("0", "-10", "999"):
+                        pop_e.get_by_label("Minutos").fill(bad_min)
+                        pop_e.get_by_role("button", name="Registrar tempo").click()
+                        assert pop_e.locator('[role="alert"]').count() == 1
+                        assert pop_e.get_by_label("Minutos").input_value() == bad_min
+                    pop_e.get_by_role("button", name="Fechar foco").click()
+
+                    # 7.3 Storage corrompido (focus_timer_active e study_focus_prefs) -> fallback seguro
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            tx.objectStore('app_settings').put({
+                              id: 'bad-ft-prefs', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'study_focus_prefs', value: '{corrompido!',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'bad-ft-active', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'focus_timer_active', value: '{"startedAtMs":"abc"}',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    assert page.locator("#c04-pomo-focus").input_value() == "25"
+                    assert page.get_by_test_id("focus-footer-chip").get_attribute("data-focus-status") == "idle"
+                    assert "NaN" not in page.inner_text("main")
+
+                    # 7.2 Reload com timer em execução (185s atrás) -> recupera sem resetar para 00:00
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const now = Date.now();
+                          const nowIso = new Date(now).toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            const all = tx.objectStore('app_settings').getAll();
+                            all.onsuccess = () => {
+                              const prev = all.result.find(r => r.key === 'focus_timer_active');
+                              tx.objectStore('app_settings').put({
+                                id: prev ? prev.id : 'run-ft-active',
+                                accountId: 'local',
+                                createdAt: prev ? prev.createdAt : nowIso,
+                                updatedAt: nowIso,
+                                deletedAt: null,
+                                revision: prev ? prev.revision + 1 : 1,
+                                key: 'focus_timer_active',
+                                value: JSON.stringify({
+                                  mode: 'free_study',
+                                  status: 'running',
+                                  completedCycles: 0,
+                                  startedAtMs: now - 185000,
+                                  accumulatedMs: 0,
+                                  idempotencyKey: 'reload-run-1',
+                                }),
+                              });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    assert page.get_by_test_id("focus-footer-chip").get_attribute("data-focus-status") == "running"
+                    elapsed_after_reload = page.get_by_test_id("focus-footer-elapsed").inner_text()
+                    assert elapsed_after_reload.startswith("03:"), f"Tempo resetou no reload: {elapsed_after_reload}"
+
+                    # 7.4 AudioContext bloqueado ao concluir fase Pomodoro -> avança sem exceção
+                    page.add_init_script(
+                        "() => { window.AudioContext = function() { throw new Error('blocked'); }; window.webkitAudioContext = window.AudioContext; }"
+                    )
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const now = Date.now();
+                          const nowIso = new Date(now).toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            const all = tx.objectStore('app_settings').getAll();
+                            all.onsuccess = () => {
+                              const prev = all.result.find(r => r.key === 'focus_timer_active');
+                              tx.objectStore('app_settings').put({
+                                ...prev,
+                                updatedAt: nowIso,
+                                revision: prev.revision + 1,
+                                value: JSON.stringify({
+                                  mode: 'pomodoro',
+                                  phase: 'focus',
+                                  status: 'running',
+                                  completedCycles: 0,
+                                  startedAtMs: now - (26 * 60 * 1000),
+                                  accumulatedMs: 0,
+                                  idempotencyKey: 'audio-blocked-pomo-1',
+                                }),
+                              });
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("focus-footer-chip").click()
+                    page.get_by_test_id("focus-popover").wait_for()
+                    page.get_by_test_id("focus-popover").get_by_text("Pausa curta", exact=True).wait_for(timeout=5000)
+
+                    # 7.5 Conflito de cronômetro no Modo Foco Zen (AC-87) + rota inválida /config/estudo/inexistente
+                    page.goto(f"{base_url}/estudar/questoes/sessao", wait_until="networkidle")
+                    assert page.locator('[data-testid="focus-popover"]').count() == 0
+                    assert page.locator('[data-testid="focus-footer-chip"]').count() == 0
+                    assert page.locator('[data-testid="zen-timer"]').count() <= 1
+
+                    page.goto(f"{base_url}/config/estudo/inexistente", wait_until="networkidle")
+                    page.get_by_role("heading", name="Categoria não encontrada").wait_for()
+                    err_ov_nic67 = check_nic64_overflow(page, "nic67_error_matrix")
+                    assert_strict_world_copy(page, "nic67_error_matrix")
+
+                    results["scenarios"]["nic67_focus_timer_error_matrix"] = {
+                        "status": "PASS",
+                        "invalidC04AndManualSingleAlertPreserved": True,
+                        "corruptedStorageRecoveredToDefaults": True,
+                        "reloadRunningTimerPreserved": elapsed_after_reload,
+                        "audioBlockedPhaseAdvancedCleanly": True,
+                        "zenSingleTimerNoDuplicate": True,
+                        "invalidSubrouteFallbackVerified": True,
+                        "overflowPx": err_ov_nic67,
+                    }
+                    ctx_nic67_err.close()
             finally:
                 browser.close()
     finally:
