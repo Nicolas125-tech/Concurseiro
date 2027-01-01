@@ -567,6 +567,75 @@ function runStorageContractSuite(
       expect(await storage.list('exam_topic_links', { accountId: 'local' })).toHaveLength(1);
       expect(await storage.list('exam_topic_links', { accountId: 'acc-2' })).toHaveLength(1);
     });
+
+    it('isola questions por [accountId+contentHash] e question_assets por [accountId+objectKey]', async () => {
+      const storage = setup();
+      await storage.put('exam_packages', {
+        ...makeSubject('pkg-local', 'local'),
+        title: 'TRF-3 2025',
+        board: 'FGV',
+        year: 2025,
+        agency: 'TRF-3',
+        role: 'Analista',
+        level: 'superior',
+        format: 'multiple_choice_4',
+        source: 'pdf_import',
+        enabled: true,
+        isRemovable: true,
+        questionCount: 1,
+      });
+      await storage.put('shared_passages', {
+        ...makeSubject('pas-local', 'local'),
+        examPackageId: 'pkg-local',
+        title: 'Texto I',
+        content: 'Texto de apoio',
+        assetIds: [],
+      });
+
+      const hash = 'b'.repeat(64);
+      const qLocal = {
+        ...makeSubject('q-hash-1', 'local'),
+        examPackageId: 'pkg-local',
+        statement: 'Enunciado real',
+        alternatives: [],
+        answerStatus: 'valid',
+        board: 'FGV',
+        year: 2025,
+        agency: 'TRF-3',
+        role: 'Analista',
+        assetIds: [],
+        contentHash: hash,
+        origin: 'real_exam',
+      };
+      const qAcc2 = { ...qLocal, id: 'q-hash-2', accountId: 'acc-2' };
+      const qLocalDup = { ...qLocal, id: 'q-hash-3', updatedAt: LATER_TIME, revision: 2 };
+
+      await storage.put('questions', qLocal);
+      await storage.put('questions', qAcc2);
+      const savedDup = await storage.put('questions', qLocalDup);
+      expect(savedDup.id).toBe('q-hash-1');
+      expect(await storage.list('questions', { accountId: 'local' })).toHaveLength(1);
+      expect(await storage.list('questions', { accountId: 'acc-2' })).toHaveLength(1);
+
+      const objectKey = `${'c'.repeat(64)}.webp`;
+      const assetLocal = {
+        ...makeSubject('ast-1', 'local'),
+        objectKey,
+        mimeType: 'image/webp',
+        byteSize: 1024,
+        width: 300,
+        height: 200,
+        altText: 'Figura 1',
+      };
+      const assetAcc2 = { ...assetLocal, id: 'ast-2', accountId: 'acc-2' };
+      const assetLocalDup = { ...assetLocal, id: 'ast-3', updatedAt: LATER_TIME, revision: 2 };
+
+      await storage.put('question_assets', assetLocal);
+      await storage.put('question_assets', assetAcc2);
+      expect((await storage.put('question_assets', assetLocalDup)).id).toBe('ast-1');
+      expect(await storage.list('question_assets', { accountId: 'local' })).toHaveLength(1);
+      expect(await storage.list('question_assets', { accountId: 'acc-2' })).toHaveLength(1);
+    });
   });
 }
 
@@ -764,5 +833,59 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
     await v4.close();
     await v4.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v5 ao evoluir v4 para v5 preservando questões iniciais', async () => {
+    const dbName = `guara_snap_v5_${Date.now()}`;
+    const v4 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 4,
+    });
+    await v4.put('questions', {
+      ...makeSubject('starter-q1', 'local'),
+      canonicalKey: 'starter-public-v1:q1',
+      sourcePackId: 'starter-public-v1',
+      isRemovable: true,
+    });
+    await v4.close();
+
+    const v5 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 5,
+    });
+    const migrations = await v5.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 5)).toBe(true);
+    expect(await v5.getById('questions', 'local', 'starter-q1')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(5);
+    expect(snapshotName).toBe('guara_pre_migration_v5');
+    const snapshot = await readPreMigrationSnapshot(5, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(4);
+    expect(snapshot?.toVersion).toBe(5);
+    expect(snapshot?.tables.questions).toHaveLength(1);
+
+    await v5.put('exam_packages', {
+      ...makeSubject('pkg-v5-1', 'local'),
+      title: 'TRF-3 2025',
+      board: 'FGV',
+      year: 2025,
+      agency: 'TRF-3',
+      role: 'Analista',
+      level: 'superior',
+      format: 'multiple_choice_4',
+      source: 'pdf_import',
+      enabled: true,
+      isRemovable: true,
+      questionCount: 0,
+    });
+    expect(await v5.list('exam_packages', { accountId: 'local' })).toHaveLength(1);
+
+    await v5.close();
+    await v5.deleteDatabase();
   });
 });

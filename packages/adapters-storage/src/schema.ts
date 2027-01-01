@@ -1,4 +1,4 @@
-export const STORAGE_SCHEMA_VERSION = 4;
+export const STORAGE_SCHEMA_VERSION = 5;
 export const DEFAULT_STORAGE_DB_NAME = 'guara_local_db';
 
 export const DOMAIN_COLLECTIONS = [
@@ -12,7 +12,10 @@ export const DOMAIN_COLLECTIONS = [
   'activities',
   'ai_provider_configs',
   'ai_task_routes',
+  'exam_packages',
+  'shared_passages',
   'questions',
+  'question_assets',
 ] as const;
 
 export type DomainCollectionName = (typeof DOMAIN_COLLECTIONS)[number];
@@ -63,6 +66,16 @@ export const V4_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
     'id, accountId, examProfileId, topicId, &[accountId+canonicalKey], [accountId+examProfileId], [accountId+topicId], updatedAt, [accountId+updatedAt]',
 };
 
+export const V5_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
+  ...V4_STORE_DEFINITIONS,
+  exam_packages:
+    'id, accountId, [accountId+enabled], [accountId+board+year], updatedAt, [accountId+updatedAt]',
+  shared_passages: 'id, accountId, [accountId+examPackageId], updatedAt, [accountId+updatedAt]',
+  questions:
+    'id, accountId, &[accountId+contentHash], &[accountId+canonicalKey], [accountId+sourcePackId], [accountId+examPackageId], [accountId+subjectId], [accountId+topicId], updatedAt, [accountId+updatedAt]',
+  question_assets: 'id, accountId, &[accountId+objectKey], updatedAt, [accountId+updatedAt]',
+};
+
 export function assertDomainCollection(collection: string): DomainCollectionName {
   if (!DOMAIN_COLLECTION_SET.has(collection)) {
     throw new Error(`Coleção de armazenamento desconhecida: "${collection}".`);
@@ -85,5 +98,8 @@ export function getStoreDefinitionsForVersion(
   if (version === 3) {
     return V3_STORE_DEFINITIONS;
   }
-  return V4_STORE_DEFINITIONS;
+  if (version === 4) {
+    return V4_STORE_DEFINITIONS;
+  }
+  return V5_STORE_DEFINITIONS;
 }
