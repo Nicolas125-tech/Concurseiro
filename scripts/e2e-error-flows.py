@@ -2967,6 +2967,57 @@ def run_suite() -> dict[str, Any]:
                     t37_pop_ov = check_world_overflow(page, "t37_populated")
                     assert_strict_world_copy(page, "t37_populated")
 
+                    # Regressao QA-011: garantir largura util dos titulos (pending e completed) sem colapso vertical no mobile
+                    mobile_title_geometry: dict[str, dict[str, dict[str, int]]] = {}
+                    assert (
+                        page.evaluate(
+                            "document.querySelectorAll('li article, li [data-slot=\"card\"]').length"
+                        )
+                        == 0
+                    ), "Caixas aninhadas detectadas em StudyBlockRow"
+                    for vp_width, min_title_w, max_title_h in (
+                        (360, 200, 120),
+                        (320, 180, 120),
+                        (480, 260, 100),
+                        (1280, 200, 80),
+                    ):
+                        page.set_viewport_size({"width": vp_width, "height": 800})
+                        page.wait_for_timeout(100)
+                        ov = max(0, page.evaluate("document.documentElement.scrollWidth") - vp_width)
+                        assert ov == 0, f"Overflow {ov}px em T-37 ({vp_width}px)"
+                        measured = page.evaluate(
+                            """() => {
+                              const out = {};
+                              for (const status of ['pending', 'completed']) {
+                                const row = document.querySelector(`[data-testid^="study-block-row-"][data-block-status="${status}"]`);
+                                if (!row) continue;
+                                const titleEl = row.querySelector('[data-testid^="study-block-title-"]');
+                                if (!titleEl) continue;
+                                const rr = row.getBoundingClientRect();
+                                const tr = titleEl.getBoundingClientRect();
+                                out[status] = {
+                                  rowW: Math.round(rr.width),
+                                  titleW: Math.round(tr.width),
+                                  titleH: Math.round(tr.height),
+                                  textLen: (titleEl.textContent || '').trim().length,
+                                };
+                              }
+                              return out;
+                            }"""
+                        )
+                        assert "pending" in measured and "completed" in measured, (vp_width, measured)
+                        for status_key in ("pending", "completed"):
+                            item = measured[status_key]
+                            assert item["titleW"] >= min_title_w, (
+                                f"QA-011 regressao em {vp_width}px ({status_key}): {item}"
+                            )
+                            assert item["titleH"] <= max_title_h, (
+                                f"QA-011 colapso vertical em {vp_width}px ({status_key}): {item}"
+                            )
+                        mobile_title_geometry[str(vp_width)] = measured
+                    page.set_viewport_size({"width": 1280, "height": 800})
+                    page.wait_for_timeout(80)
+
                     results["scenarios"]["nic60_study_plan_happy"] = {
                         "status": "PASS",
                         "dexieVersion": nic60_db_ver["version"],
@@ -2979,6 +3030,7 @@ def run_suite() -> dict[str, Any]:
                             "t37Empty": t37_empty_ov,
                             "t37Populated": t37_pop_ov,
                         },
+                        "mobileTitleGeometry": mobile_title_geometry,
                     }
                     ctx_nic60.close()
 
@@ -3084,6 +3136,9 @@ def run_suite() -> dict[str, Any]:
                     imp_err_dlg.get_by_role("button", name="Confirmar importação").click()
                     assert imp_err_dlg.locator('[role="alert"]').count() == 1, "csv_formula_commit"
                     err_csv_formula = imp_err_dlg.locator('[role="alert"]').first.inner_text()
+                    assert imp_err_dlg.get_by_text(err_csv_formula, exact=True).count() == 1, (
+                        "Erro de formula CSV duplicado na previa"
+                    )
                     imp_err_dlg.get_by_role("button", name="Cancelar").click()
 
                     # Erro 3: bloco manual título vazio e duração fora de 15..240

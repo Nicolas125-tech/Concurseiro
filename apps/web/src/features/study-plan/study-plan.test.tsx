@@ -279,6 +279,45 @@ describe('WeeklyPlanPage (T-37)', () => {
     const formulaAlerts = await screen.findAllByRole('alert');
     expect(formulaAlerts).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'Confirmar importação' }));
+    const confirmAlerts = await screen.findAllByRole('alert');
+    expect(confirmAlerts).toHaveLength(1);
+    expect(screen.getAllByText(/prefixo de fórmula/i)).toHaveLength(1);
     expect(await storage.list('study_blocks', { accountId: 'local' })).toHaveLength(0);
+  });
+
+  it('empilha coluna de texto sobre ações no mobile em StudyBlockRow (QA-011)', async () => {
+    const { storage, clock, idGenerator, queryClient, nowIso } = makeTestHarness();
+    await seedExamWithTopics(storage, nowIso);
+
+    renderWithRouter(
+      <WeeklyPlanPage storage={storage} clock={clock} idGenerator={idGenerator} />,
+      queryClient,
+    );
+
+    await screen.findByText('Nenhum bloco planejado nesta semana');
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar plano' }));
+    await screen.findByRole('dialog', { name: 'Gerar plano semanal' });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar geração' }));
+
+    const rows = await screen.findAllByTestId(/^study-block-row-/);
+    const firstRow = rows[0]!;
+    expect(firstRow.className).toContain('flex-col');
+    expect(firstRow.className).toContain('sm:flex-row');
+    expect(firstRow.className).toContain('sm:flex-wrap');
+    expect(firstRow.className).toContain('sm:items-start');
+    expect(firstRow.className).toContain('sm:justify-between');
+    expect(firstRow.className).toContain('border-b');
+    expect(firstRow.className).toContain('border-border');
+
+    const textCol = firstRow.firstElementChild as HTMLElement;
+    const actionsCol = firstRow.lastElementChild as HTMLElement;
+    expect(textCol.className).toContain('w-full');
+    expect(textCol.className).toContain('min-w-0');
+    expect(textCol.className).toContain('sm:w-auto');
+    expect(textCol.className).toContain('sm:flex-1');
+    expect(actionsCol.className).toContain('flex-wrap');
+    expect(actionsCol.className).toContain('w-full');
+    expect(actionsCol.className).toContain('sm:w-auto');
+    expect(actionsCol.className).toContain('sm:shrink-0');
   });
 });

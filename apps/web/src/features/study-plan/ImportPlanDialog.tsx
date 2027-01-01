@@ -420,7 +420,7 @@ function ImportPlanFields({
                     </Button>
                   </div>
                 </div>
-                {row.rowError ? (
+                {row.rowError && !(pendingCount === 1 && errorMessage === row.rowError) ? (
                   <p className="text-xs font-medium text-destructive">{row.rowError}</p>
                 ) : null}
               </li>

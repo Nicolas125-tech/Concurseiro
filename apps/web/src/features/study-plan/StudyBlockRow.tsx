@@ -47,11 +47,11 @@ export function StudyBlockRow({
       data-testid={`study-block-row-${block.id}`}
       data-block-status={block.status}
       className={cn(
-        'flex min-w-0 flex-wrap items-start justify-between gap-3 border-b border-border py-3.5 transition-opacity',
+        'flex min-w-0 flex-col gap-3 border-b border-border py-3.5 transition-opacity sm:flex-row sm:flex-wrap sm:items-start sm:justify-between',
         isCompleted && 'opacity-75',
       )}
     >
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <div className="flex w-full min-w-0 flex-col gap-1.5 sm:w-auto sm:flex-1">
         <div className="flex flex-wrap items-center gap-2">
           <span
             data-testid={`study-block-title-${block.id}`}
@@ -97,7 +97,7 @@ export function StudyBlockRow({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+      <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:shrink-0">
         <Button
           type="button"
           variant="secondary"
