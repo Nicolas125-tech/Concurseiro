@@ -1,4 +1,5 @@
 import type { AccountId, EntityId, EntityRecord, IsoTimestamp } from '../ports';
+import type { CountdownTimerState } from './countdown-timer';
 
 export const QUESTION_REPORT_REASONS = [
   'wrong_answer_key',
@@ -21,8 +22,11 @@ export type QuestionReportStatus = (typeof QUESTION_REPORT_STATUSES)[number];
 
 export const QUESTION_REPORT_MAX_DETAILS_LENGTH = 500;
 
-export const QUESTION_SESSION_MODES = ['weighted', 'reinforcement'] as const;
+export const QUESTION_SESSION_MODES = ['weighted', 'reinforcement', 'express_5min'] as const;
 export type QuestionSessionMode = (typeof QUESTION_SESSION_MODES)[number];
+
+export const QUESTION_SESSION_FINISH_REASONS = ['completed', 'time_up', 'exited'] as const;
+export type QuestionSessionFinishReason = (typeof QUESTION_SESSION_FINISH_REASONS)[number];
 
 export const QUESTION_SESSION_VOLUMES = [5, 10, 20, 30] as const;
 export type QuestionSessionVolume = (typeof QUESTION_SESSION_VOLUMES)[number];
@@ -99,6 +103,9 @@ export interface ActiveQuestionSessionState {
   readonly startedAt: IsoTimestamp;
   readonly updatedAt: IsoTimestamp;
   readonly finishedAt?: IsoTimestamp;
+  readonly countdown?: CountdownTimerState;
+  readonly finalSprintActive?: boolean;
+  readonly finishReason?: QuestionSessionFinishReason;
 }
 
 export function buildActiveQuestionSessionKey(examProfileId: EntityId): string {

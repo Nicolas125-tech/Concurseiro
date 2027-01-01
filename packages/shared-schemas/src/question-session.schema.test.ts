@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { BackupSessionLogSchema } from './backup.schema';
 import {
+  CountdownTimerStateSchema,
+  FinalSprintManualSettingSchema,
   QuestionAttemptRecordSchema,
   QuestionReportInputSchema,
   QuestionReportReasonSchema,
@@ -122,5 +125,63 @@ describe('question-session.schema', () => {
         status: 'open',
       }).success,
     ).toBe(false);
+  });
+
+  it('aceita modo express_5min, valida CountdownTimerStateSchema e FinalSprintManualSettingSchema', () => {
+    expect(
+      QuestionsFilterSchema.safeParse({
+        mode: 'express_5min',
+        volume: 10,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CountdownTimerStateSchema.safeParse({
+        durationMs: 300_000,
+        remainingMs: 180_000,
+        targetEndAtMs: 1_800_000_000_000,
+        status: 'running',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      CountdownTimerStateSchema.safeParse({
+        durationMs: 300_000,
+        remainingMs: -10,
+        targetEndAtMs: null,
+        status: 'paused',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      CountdownTimerStateSchema.safeParse({
+        durationMs: 300_000,
+        remainingMs: 1000,
+        targetEndAtMs: null,
+        status: 'paused',
+        extra: true,
+      }).success,
+    ).toBe(false);
+
+    expect(FinalSprintManualSettingSchema.safeParse('true').success).toBe(true);
+    expect(FinalSprintManualSettingSchema.safeParse('false').success).toBe(true);
+    expect(FinalSprintManualSettingSchema.safeParse('{broken').success).toBe(false);
+
+    expect(
+      BackupSessionLogSchema.safeParse({
+        id: 'log-1',
+        accountId: 'local',
+        createdAt: NOW,
+        updatedAt: NOW,
+        deletedAt: null,
+        revision: 1,
+        startedAt: NOW,
+        idempotencyKey: 'question-session:sess-1',
+        totalQuestions: 5,
+        correctQuestions: 4,
+        subjectQuery: 'Revisão Expressa',
+        mode: 'express_5min',
+      }).success,
+    ).toBe(true);
   });
 });

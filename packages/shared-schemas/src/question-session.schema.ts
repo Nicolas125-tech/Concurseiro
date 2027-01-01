@@ -28,6 +28,21 @@ function hasUnsafeControlChars(value: string): boolean {
   return false;
 }
 
+export const CountdownTimerStatusSchema = z.enum(['running', 'paused', 'finished']);
+
+export const CountdownTimerStateSchema = z
+  .object({
+    durationMs: z.number().int().nonnegative().max(86_400_000),
+    remainingMs: z.number().int().nonnegative().max(86_400_000),
+    targetEndAtMs: z.number().finite().nonnegative().nullable(),
+    status: CountdownTimerStatusSchema,
+  })
+  .strict();
+
+export type CountdownTimerStateDto = z.infer<typeof CountdownTimerStateSchema>;
+
+export const FinalSprintManualSettingSchema = z.enum(['true', 'false']);
+
 export const QuestionSessionModeSchema = z.enum(QUESTION_SESSION_MODES);
 
 export const QuestionSessionVolumeSchema = z.union([

@@ -15,6 +15,14 @@ export interface QuestionWeightScoreInput {
   readonly correctAttempts: number;
   readonly lastAttemptMs: number | null;
   readonly nowMs: number;
+  readonly finalSprint?: boolean;
+  readonly isDueReview?: boolean;
+}
+
+export interface QuestionRankingOptions {
+  readonly finalSprint?: boolean;
+  readonly dueReviewQuestionIds?: readonly EntityId[];
+  readonly dueReviewTopicIds?: readonly EntityId[];
 }
 
 export interface QuestionSelectionFilters {
@@ -33,6 +41,9 @@ export interface SelectWeightedQuestionsInput {
   readonly examTopicLinks: readonly ExamTopicLink[];
   readonly filters: QuestionSelectionFilters;
   readonly nowMs: number;
+  readonly finalSprint?: boolean;
+  readonly dueReviewQuestionIds?: readonly EntityId[];
+  readonly dueReviewTopicIds?: readonly EntityId[];
 }
 
 export interface SelectReinforcementQuestionsInput extends SelectWeightedQuestionsInput {
@@ -132,7 +143,9 @@ function resolveQuestionWeight(
 
 export function scoreQuestionWeight(input: QuestionWeightScoreInput): number {
   const weightValue = TOPIC_WEIGHT_VALUES[input.weight] ?? 1;
-  const weightComponent = weightValue * 2;
+  const weightMultiplier = input.finalSprint && input.weight === 'high' ? 2 : 1;
+  const weightComponent = weightValue * 2 * weightMultiplier;
+  const dueReviewBonus = input.isDueReview ? (input.finalSprint ? 8 : 4) : 0;
 
   const weaknessComponent =
     input.totalValidAttempts <= 0
@@ -144,7 +157,7 @@ export function scoreQuestionWeight(input: QuestionWeightScoreInput): number {
       ? 2
       : Math.min(Math.max(0, (input.nowMs - input.lastAttemptMs) / MS_PER_DAY) / 7, 2);
 
-  return Number((weightComponent + weaknessComponent + recencyComponent).toFixed(6));
+  return Number((weightComponent + dueReviewBonus + weaknessComponent + recencyComponent).toFixed(6));
 }
 
 export function filterEligibleRealQuestions(
@@ -189,14 +202,17 @@ export function filterEligibleRealQuestions(
   });
 }
 
-function rankQuestions(
+export function rankQuestions(
   eligible: readonly Question[],
   attempts: readonly QuestionAttempt[],
   examTopicLinks: readonly ExamTopicLink[],
   nowMs: number,
-  volume: QuestionSessionVolume,
+  limit: number,
+  options: QuestionRankingOptions = {},
 ): readonly Question[] {
   const statsMap = buildQuestionStatsMap(attempts);
+  const dueQuestions = new Set(options.dueReviewQuestionIds ?? []);
+  const dueTopics = new Set(options.dueReviewTopicIds ?? []);
   const scored = eligible.map((question) => {
     const stats = statsMap.get(question.id) ?? {
       totalValid: 0,
@@ -204,6 +220,9 @@ function rankQuestions(
       lastAttemptMs: null,
     };
     const weight = resolveQuestionWeight(question, examTopicLinks);
+    const isDueReview =
+      dueQuestions.has(question.id) ||
+      (question.topicId !== undefined && dueTopics.has(question.topicId));
     return {
       question,
       score: scoreQuestionWeight({
@@ -212,6 +231,8 @@ function rankQuestions(
         correctAttempts: stats.correct,
         lastAttemptMs: stats.lastAttemptMs,
         nowMs,
+        ...(options.finalSprint !== undefined ? { finalSprint: options.finalSprint } : {}),
+        ...(isDueReview ? { isDueReview: true } : {}),
       }),
     };
   });
@@ -223,7 +244,7 @@ function rankQuestions(
       a.question.id.localeCompare(b.question.id),
   );
 
-  return scored.slice(0, volume).map((entry) => entry.question);
+  return scored.slice(0, limit).map((entry) => entry.question);
 }
 
 export function selectWeightedQuestions(
@@ -236,6 +257,11 @@ export function selectWeightedQuestions(
     input.examTopicLinks,
     input.nowMs,
     input.filters.volume,
+    {
+      ...(input.finalSprint !== undefined ? { finalSprint: input.finalSprint } : {}),
+      ...(input.dueReviewQuestionIds ? { dueReviewQuestionIds: input.dueReviewQuestionIds } : {}),
+      ...(input.dueReviewTopicIds ? { dueReviewTopicIds: input.dueReviewTopicIds } : {}),
+    },
   );
 }
 
@@ -272,6 +298,11 @@ export function selectReinforcementQuestions(
     input.examTopicLinks,
     input.nowMs,
     input.filters.volume,
+    {
+      ...(input.finalSprint !== undefined ? { finalSprint: input.finalSprint } : {}),
+      ...(input.dueReviewQuestionIds ? { dueReviewQuestionIds: input.dueReviewQuestionIds } : {}),
+      ...(input.dueReviewTopicIds ? { dueReviewTopicIds: input.dueReviewTopicIds } : {}),
+    },
   );
 }
 
