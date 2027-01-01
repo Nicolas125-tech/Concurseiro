@@ -12,6 +12,7 @@ import {
   QuestionAttemptRecordSchema,
   QuestionReportRecordSchema,
 } from './question-session.schema';
+import { MockExamRunSchema } from './mock-exam.schema';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -139,6 +140,7 @@ export const GuaraBackupDataSchema = z
     studyBlocks: z.array(StudyBlockRecordSchema).optional(),
     questionAttempts: z.array(QuestionAttemptRecordSchema).optional(),
     questionReports: z.array(QuestionReportRecordSchema).optional(),
+    mockExamRuns: z.array(MockExamRunSchema).optional(),
     appearance: BackupAppearanceSchema.optional(),
   })
   .strict();

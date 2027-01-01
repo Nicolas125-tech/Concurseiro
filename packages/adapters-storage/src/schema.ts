@@ -1,4 +1,4 @@
-export const STORAGE_SCHEMA_VERSION = 7;
+export const STORAGE_SCHEMA_VERSION = 8;
 export const DEFAULT_STORAGE_DB_NAME = 'guara_local_db';
 
 export const DOMAIN_COLLECTIONS = [
@@ -19,6 +19,7 @@ export const DOMAIN_COLLECTIONS = [
   'study_blocks',
   'question_attempts',
   'question_reports',
+  'mock_exam_runs',
 ] as const;
 
 export type DomainCollectionName = (typeof DOMAIN_COLLECTIONS)[number];
@@ -93,6 +94,12 @@ export const V7_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
   question_reports: 'id, accountId, [accountId+questionId], [accountId+status], createdAt',
 };
 
+export const V8_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
+  ...V7_STORE_DEFINITIONS,
+  mock_exam_runs:
+    'id, accountId, &[accountId+idempotencyKey], [accountId+examProfileId+status], [accountId+examProfileId+startedAt], updatedAt',
+};
+
 export function assertDomainCollection(collection: string): DomainCollectionName {
   if (!DOMAIN_COLLECTION_SET.has(collection)) {
     throw new Error(`Coleção de armazenamento desconhecida: "${collection}".`);
@@ -124,5 +131,8 @@ export function getStoreDefinitionsForVersion(
   if (version === 6) {
     return V6_STORE_DEFINITIONS;
   }
-  return V7_STORE_DEFINITIONS;
+  if (version === 7) {
+    return V7_STORE_DEFINITIONS;
+  }
+  return V8_STORE_DEFINITIONS;
 }

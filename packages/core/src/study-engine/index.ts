@@ -10,3 +10,6 @@ export * from './express-review';
 export * from './record-attempt.use-case';
 export * from './report-question.use-case';
 export * from './explain-more.use-case';
+export * from './mock-exam.types';
+export * from './mock-exam-scoring';
+export * from './mock-exam.use-cases';

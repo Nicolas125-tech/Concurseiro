@@ -6,6 +6,12 @@ import type {
   UserProfileLocal,
 } from '../settings/local-settings.types';
 import {
+  isValidMockExamFormat,
+  isValidMockExamMode,
+  isValidMockExamStatus,
+  type MockExamRun,
+} from '../study-engine/mock-exam.types';
+import {
   isQuestionReportReason,
   type QuestionAttempt,
   type QuestionReport,
@@ -31,6 +37,7 @@ const ALLOWED_DATA_KEYS = new Set([
   'studyBlocks',
   'questionAttempts',
   'questionReports',
+  'mockExamRuns',
   'appearance',
 ]);
 
@@ -42,6 +49,7 @@ export interface ExistingLocalSnapshot {
   readonly studyBlocks?: readonly StudyBlock[];
   readonly questionAttempts?: readonly QuestionAttempt[];
   readonly questionReports?: readonly QuestionReport[];
+  readonly mockExamRuns?: readonly MockExamRun[];
 }
 
 export interface BackupImportCollectionDiff {
@@ -64,6 +72,7 @@ export interface BackupImportPreview {
   readonly studyBlocks: BackupImportCollectionDiff;
   readonly questionAttempts: BackupImportCollectionDiff;
   readonly questionReports: BackupImportCollectionDiff;
+  readonly mockExamRuns: BackupImportCollectionDiff;
   readonly totals: BackupImportCollectionDiff;
   readonly newRecords: {
     readonly examProfiles: readonly ExamProfileRecord[];
@@ -72,6 +81,7 @@ export interface BackupImportPreview {
     readonly studyBlocks: readonly StudyBlock[];
     readonly questionAttempts: readonly QuestionAttempt[];
     readonly questionReports: readonly QuestionReport[];
+    readonly mockExamRuns: readonly MockExamRun[];
   };
 }
 
@@ -237,6 +247,22 @@ export async function computeBackupImportPreview(
       (item.details === undefined || item.details.length <= 500),
   );
 
+  const mockExamsResult = diffByKeys(
+    envelope.data.mockExamRuns ?? [],
+    new Set((existing.mockExamRuns ?? []).map((item) => item.id)),
+    new Set((existing.mockExamRuns ?? []).map((item) => item.idempotencyKey)),
+    (item) => item.idempotencyKey,
+    (item) =>
+      typeof item.examProfileId === 'string' &&
+      item.examProfileId.trim().length > 0 &&
+      isValidMockExamFormat(item.format) &&
+      isValidMockExamMode(item.mode) &&
+      isValidMockExamStatus(item.status) &&
+      Array.isArray(item.questionIds) &&
+      typeof item.durationMs === 'number' &&
+      item.durationMs > 0,
+  );
+
   const profileAction: 'create' | 'update' | 'skip' = envelope.data.profile
     ? existing.profile
       ? 'update'
@@ -255,6 +281,7 @@ export async function computeBackupImportPreview(
     studyBlocks: studyBlocksResult.diff,
     questionAttempts: attemptsResult.diff,
     questionReports: reportsResult.diff,
+    mockExamRuns: mockExamsResult.diff,
     totals: {
       newItems:
         examResult.diff.newItems +
@@ -262,21 +289,24 @@ export async function computeBackupImportPreview(
         xpResult.diff.newItems +
         studyBlocksResult.diff.newItems +
         attemptsResult.diff.newItems +
-        reportsResult.diff.newItems,
+        reportsResult.diff.newItems +
+        mockExamsResult.diff.newItems,
       duplicateItems:
         examResult.diff.duplicateItems +
         sessionResult.diff.duplicateItems +
         xpResult.diff.duplicateItems +
         studyBlocksResult.diff.duplicateItems +
         attemptsResult.diff.duplicateItems +
-        reportsResult.diff.duplicateItems,
+        reportsResult.diff.duplicateItems +
+        mockExamsResult.diff.duplicateItems,
       invalidItems:
         examResult.diff.invalidItems +
         sessionResult.diff.invalidItems +
         xpResult.diff.invalidItems +
         studyBlocksResult.diff.invalidItems +
         attemptsResult.diff.invalidItems +
-        reportsResult.diff.invalidItems,
+        reportsResult.diff.invalidItems +
+        mockExamsResult.diff.invalidItems,
     },
     newRecords: {
       examProfiles: examResult.fresh,
@@ -285,6 +315,7 @@ export async function computeBackupImportPreview(
       studyBlocks: studyBlocksResult.fresh,
       questionAttempts: attemptsResult.fresh,
       questionReports: reportsResult.fresh,
+      mockExamRuns: mockExamsResult.fresh,
     },
   };
 }

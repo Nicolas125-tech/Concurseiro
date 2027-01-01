@@ -343,6 +343,19 @@ export class DexieIndexedDbAdapter implements StoragePort {
       }
     }
 
+    if (name === 'mock_exam_runs') {
+      const idemKey = extractIdempotencyKey(record);
+      if (idemKey && table.schema.idxByName['[accountId+idempotencyKey]']) {
+        const existingByKey = await table
+          .where('[accountId+idempotencyKey]')
+          .equals([record.accountId, idemKey])
+          .first();
+        if (existingByKey && existingByKey.id !== record.id) {
+          return { ...existingByKey } as T;
+        }
+      }
+    }
+
     if (name === 'app_settings') {
       const settingKey = extractSettingKey(record);
       if (settingKey) {

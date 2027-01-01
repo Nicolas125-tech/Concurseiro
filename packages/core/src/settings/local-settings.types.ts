@@ -1,4 +1,5 @@
 import type { EntityRecord } from '../ports/storage.port';
+import type { MockExamRun } from '../study-engine/mock-exam.types';
 import type { QuestionAttempt, QuestionReport } from '../study-engine/question-session.types';
 import type { StudyBlock } from '../study-plan/study-plan.types';
 import type { AppearancePreferences } from '../theme/appearance.schema';
@@ -55,6 +56,7 @@ export interface GuaraBackupData {
   readonly studyBlocks?: readonly StudyBlock[];
   readonly questionAttempts?: readonly QuestionAttempt[];
   readonly questionReports?: readonly QuestionReport[];
+  readonly mockExamRuns?: readonly MockExamRun[];
   readonly appearance?: AppearancePreferences;
 }
 
