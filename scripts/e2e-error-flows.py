@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 60, snapshot_db["version"]
+                assert snapshot_db["version"] == 70, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 60, nic58_db_counts
+                assert nic58_db_counts["version"] == 70, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 60, nic60_db_ver
+                    assert nic60_db_ver["version"] == 70, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3513,6 +3513,543 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": t18_err_ov,
                     }
                     ctx_nic61_err.close()
+
+                    # 24. NIC-62 fluxo feliz (T-20, T-23, T-24 Zen, split Material, reporte, Explicar melhor mockado e atalhos)
+                    ctx_nic62 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic62.new_page()
+                    attach_monitors(
+                        page,
+                        base_url,
+                        console_errors,
+                        page_errors,
+                        external_requests,
+                        allowed_mock_prefixes=("http://127.0.0.1:11434",),
+                    )
+                    page.route(
+                        "http://127.0.0.1:11434/api/chat",
+                        lambda route: route.fulfill(
+                            status=200,
+                            content_type="application/json",
+                            body=json.dumps(
+                                {
+                                    "message": {
+                                        "content": "A autoexecutoriedade exige previsão legal expressa ou situação de urgência."
+                                    }
+                                }
+                            ),
+                        ),
+                    )
+                    enter_local_mode(page, base_url)
+
+                    # Onboarding completo com Tribunais (2h)
+                    page.goto(f"{base_url}/inicio-guiado/concurso", wait_until="networkidle")
+                    page.get_by_role("button", name=re.compile("Tribunais", re.IGNORECASE)).click()
+                    page.get_by_role("button", name="Continuar para rotina").click()
+                    page.wait_for_url("**/inicio-guiado/rotina")
+                    page.get_by_role("button", name="2h", exact=True).click()
+                    page.get_by_role("button", name="Continuar para modo de uso").click()
+                    page.wait_for_url("**/inicio-guiado/modo")
+                    page.get_by_role("button", name="Começar 100% local agora").click()
+                    page.wait_for_url("**/hoje")
+
+                    # Confirmar Dexie v7 e snapshot guara_pre_migration_v7 ou tabelas v7
+                    nic62_db_ver = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const info = {
+                              version: db.version,
+                              hasAttempts: db.objectStoreNames.contains('question_attempts'),
+                              hasReports: db.objectStoreNames.contains('question_reports'),
+                            };
+                            db.close();
+                            resolve(info);
+                          };
+                        })"""
+                    )
+                    assert nic62_db_ver == {
+                        "version": 70,
+                        "hasAttempts": True,
+                        "hasReports": True,
+                    }, nic62_db_ver
+
+                    # T-20 (/estudar)
+                    page.goto(f"{base_url}/estudar", wait_until="networkidle")
+                    page.get_by_role("heading", name="Estudar", exact=True).wait_for()
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    assert page.get_by_role("link", name="Resolver questões").get_attribute("href") == "/estudar/questoes"
+                    t20_ov = check_world_overflow(page, "t20_hub")
+                    assert_strict_world_copy(page, "t20_hub")
+
+                    # Popular banco de provas reais (1 pacote ativo + 1 desativado), texto-base, blob WebP real e provedor Ollama mockado
+                    seeded_asset_key = page.evaluate(
+                        """async () => {
+                          const nowIso = new Date().toISOString();
+                          const canvas = document.createElement('canvas');
+                          canvas.width = 48;
+                          canvas.height = 32;
+                          const ctx = canvas.getContext('2d');
+                          ctx.fillStyle = '#b84418';
+                          ctx.fillRect(0, 0, 48, 32);
+                          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9));
+                          const buffer = await blob.arrayBuffer();
+                          const digest = await crypto.subtle.digest('SHA-256', buffer);
+                          const sha256 = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+                          const objectKey = `${sha256}.webp`;
+
+                          await new Promise((resolve, reject) => {
+                            const req = indexedDB.open('guara_blob_objects_db', 1);
+                            req.onupgradeneeded = () => {
+                              const db = req.result;
+                              if (!db.objectStoreNames.contains('blob_objects')) {
+                                db.createObjectStore('blob_objects', { keyPath: 'objectKey' });
+                              }
+                            };
+                            req.onerror = () => reject(req.error);
+                            req.onsuccess = () => {
+                              const db = req.result;
+                              const tx = db.transaction('blob_objects', 'readwrite');
+                              tx.objectStore('blob_objects').put({
+                                objectKey,
+                                mimeType: 'image/webp',
+                                sizeBytes: buffer.byteLength,
+                                sha256,
+                                createdAt: nowIso,
+                                bytes: buffer,
+                              });
+                              tx.oncomplete = () => { db.close(); resolve(true); };
+                              tx.onerror = () => { db.close(); reject(tx.error); };
+                            };
+                          });
+
+                          await new Promise((resolve, reject) => {
+                            const req = indexedDB.open('guara_local_db');
+                            req.onerror = () => reject(req.error);
+                            req.onsuccess = () => {
+                              const db = req.result;
+                              const tx = db.transaction([
+                                'app_settings', 'subjects', 'topics', 'exam_topic_links',
+                                'exam_packages', 'shared_passages', 'question_assets',
+                                'questions', 'ai_provider_configs', 'ai_task_routes'
+                              ], 'readwrite');
+                              const settingsReq = tx.objectStore('app_settings').getAll();
+                              settingsReq.onsuccess = () => {
+                                const activeRec = settingsReq.result.find((r) => r.key === 'active_exam_profile');
+                                const examId = activeRec ? activeRec.value : 'exam-fallback';
+                                tx.objectStore('subjects').put({
+                                  id: 'subj-nic62', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, canonicalKey: 'direito-administrativo-nic62',
+                                  name: 'Direito Administrativo', weight: 'high',
+                                });
+                                tx.objectStore('topics').put({
+                                  id: 'top-nic62', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, subjectId: 'subj-nic62',
+                                  canonicalKey: 'direito-administrativo-nic62:atos',
+                                  name: 'Atos Administrativos', weight: 'high',
+                                });
+                                tx.objectStore('exam_topic_links').put({
+                                  id: 'link-nic62', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, examProfileId: examId,
+                                  subjectId: 'subj-nic62', topicId: 'top-nic62',
+                                  canonicalKey: `${examId}:direito-administrativo-nic62:atos`,
+                                  weight: 'high', decoupled: false,
+                                  notes: 'Anotação inicial do tópico.',
+                                  milestones: { theory: true, questions: false, review1: false, review2: false, review3: false },
+                                });
+                                tx.objectStore('exam_packages').put({
+                                  id: 'pkg-nic62-on', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, title: 'TRF-3 Oficial 2025', board: 'FGV', year: 2025,
+                                  agency: 'TRF-3', role: 'Analista', level: 'superior', format: 'multiple_choice_4',
+                                  source: 'pdf_import', enabled: true, isRemovable: true, questionCount: 3,
+                                });
+                                tx.objectStore('exam_packages').put({
+                                  id: 'pkg-nic62-off', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, title: 'Pacote Desativado', board: 'FCC', year: 2023,
+                                  agency: 'TRT', role: 'Técnico', level: 'medio', format: 'multiple_choice_4',
+                                  source: 'pdf_import', enabled: false, isRemovable: true, questionCount: 1,
+                                });
+                                tx.objectStore('shared_passages').put({
+                                  id: 'pas-nic62', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, examPackageId: 'pkg-nic62-on',
+                                  title: 'Texto de apoio', content: 'Considere a atuação da Administração Pública direta.',
+                                  assetIds: [],
+                                });
+                                tx.objectStore('question_assets').put({
+                                  id: 'asset-nic62', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, objectKey, mimeType: 'image/webp',
+                                  sizeBytes: buffer.byteLength, byteSize: buffer.byteLength, width: 48, height: 32,
+                                  altText: 'Diagrama de apoio da questão',
+                                });
+                                tx.objectStore('questions').put({
+                                  id: 'q-nic62-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, examPackageId: 'pkg-nic62-on',
+                                  sharedPassageId: 'pas-nic62', questionNumber: 1,
+                                  statement: 'Assinale a alternativa correta sobre autoexecutoriedade.',
+                                  alternatives: [
+                                    { letter: 'A', text: 'Presente em todos os atos.' },
+                                    { letter: 'B', text: 'Depende sempre de decisão judicial prévia.' },
+                                    { letter: 'C', text: 'Decorre de previsão legal expressa ou urgência.' },
+                                    { letter: 'D', text: 'Impede controle jurisdicional posterior.' },
+                                  ],
+                                  officialAnswer: 'C', answerStatus: 'valid', board: 'FGV', year: 2025,
+                                  agency: 'TRF-3', role: 'Analista', subjectId: 'subj-nic62', topicId: 'top-nic62',
+                                  assetIds: ['asset-nic62'], contentHash: '1'.repeat(64), origin: 'real_exam',
+                                });
+                                tx.objectStore('questions').put({
+                                  id: 'q-nic62-2', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, examPackageId: 'pkg-nic62-on',
+                                  questionNumber: 2,
+                                  statement: 'A presunção de legitimidade dos atos admite prova em contrário.',
+                                  alternatives: [
+                                    { letter: 'C_TF', text: 'Certo' },
+                                    { letter: 'E_TF', text: 'Errado' },
+                                  ],
+                                  officialAnswer: 'C_TF', answerStatus: 'valid', board: 'FGV', year: 2025,
+                                  agency: 'TRF-3', role: 'Analista', subjectId: 'subj-nic62', topicId: 'top-nic62',
+                                  assetIds: [], contentHash: '2'.repeat(64), origin: 'real_exam',
+                                });
+                                tx.objectStore('questions').put({
+                                  id: 'q-nic62-3', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, examPackageId: 'pkg-nic62-on',
+                                  questionNumber: 3,
+                                  statement: 'Questão oficialmente anulada pela banca após recursos.',
+                                  alternatives: [
+                                    { letter: 'A', text: 'Opção A.' },
+                                    { letter: 'B', text: 'Opção B.' },
+                                  ],
+                                  answerStatus: 'annulled', board: 'FGV', year: 2025,
+                                  agency: 'TRF-3', role: 'Analista', subjectId: 'subj-nic62', topicId: 'top-nic62',
+                                  assetIds: [], contentHash: '3'.repeat(64), origin: 'real_exam',
+                                });
+                                tx.objectStore('questions').put({
+                                  id: 'q-nic62-disabled', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, examPackageId: 'pkg-nic62-off',
+                                  questionNumber: 4, statement: 'Questão de pacote desativado.',
+                                  alternatives: [{ letter: 'A', text: 'A' }, { letter: 'B', text: 'B' }],
+                                  officialAnswer: 'A', answerStatus: 'valid', board: 'FCC', year: 2023,
+                                  agency: 'TRT', role: 'Técnico', assetIds: [], contentHash: '4'.repeat(64), origin: 'real_exam',
+                                });
+                                tx.objectStore('questions').put({
+                                  id: 'q-nic62-synth', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, examPackageId: 'pkg-nic62-on',
+                                  questionNumber: 5, statement: 'Item não real que deve ser ignorado.',
+                                  alternatives: [{ letter: 'A', text: 'A' }, { letter: 'B', text: 'B' }],
+                                  officialAnswer: 'A', answerStatus: 'valid', board: 'FGV', year: 2025,
+                                  agency: 'TRF-3', role: 'Analista', assetIds: [], contentHash: '5'.repeat(64), origin: 'learning_fixation',
+                                });
+                                tx.objectStore('ai_provider_configs').put({
+                                  id: 'prov-ollama-nic62', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, name: 'Ollama Local', kind: 'ollama',
+                                  baseUrl: 'http://127.0.0.1:11434', models: ['llama3'], enabled: true,
+                                  hasSecret: false, persistSecretOptIn: false, timeoutMs: 10000,
+                                });
+                                tx.objectStore('ai_task_routes').put({
+                                  id: 'route-explain-nic62', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, taskKey: 'explain_more',
+                                  primaryProviderId: 'prov-ollama-nic62', primaryModel: 'llama3', fallbackChain: [],
+                                });
+                              };
+                              tx.oncomplete = () => { db.close(); resolve(true); };
+                              tx.onerror = () => { db.close(); reject(tx.error); };
+                            };
+                          });
+                          return objectKey;
+                        }"""
+                    )
+
+                    # T-23 (/estudar/questoes): somente as 3 questões reais de pacote ativo aparecem
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    page.get_by_role("heading", name="Questões", exact=True).wait_for()
+                    page.get_by_text("3 questões prontas para esta sessão").wait_for()
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    t23_ov = check_world_overflow(page, "t23_filters")
+                    assert_strict_world_copy(page, "t23_filters")
+
+                    page.get_by_role("button", name="Iniciar sessão").click()
+                    page.wait_for_url("**/estudar/questoes/sessao")
+                    page.get_by_test_id("question-official-origin").wait_for()
+
+                    # Verificar Modo Foco Zen (sidebar oculta e exatamente 1 cronômetro)
+                    assert page.locator("aside.guara-sidebar").count() == 0
+                    assert page.locator('[data-testid="zen-timer"]').count() == 1
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    assert "FGV · 2025 · TRF-3 · Analista" in page.get_by_test_id("question-official-origin").inner_text()
+                    page.get_by_text("Considere a atuação da Administração Pública direta.").wait_for()
+                    img_ok = page.wait_for_function(
+                        "() => { const img = document.querySelector('figure img'); return Boolean(img && img.complete && img.naturalWidth > 0); }",
+                        timeout=10000,
+                    )
+                    assert img_ok is not None
+
+                    # Riscar B, responder C via teclado, confirmar com Enter e recarregar para validar persistência
+                    page.get_by_role("button", name="Riscar alternativa B").click()
+                    assert page.get_by_role("button", name="Riscar alternativa B").get_attribute("aria-pressed") == "true"
+                    page.keyboard.press("c")
+                    page.wait_for_function(
+                        "() => document.querySelector('button[aria-label^=\"Alternativa C:\"]')?.getAttribute('aria-pressed') === 'true'"
+                    )
+                    page.keyboard.press("Enter")
+                    page.get_by_test_id("question-feedback-banner").wait_for()
+                    assert "Resposta correta." in page.get_by_test_id("question-feedback-banner").inner_text()
+
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("question-feedback-banner").wait_for()
+                    assert "Resposta correta." in page.get_by_test_id("question-feedback-banner").inner_text()
+
+                    # Split Material real no desktop (1280px) lado a lado
+                    page.get_by_test_id("zen-material-toggle").click()
+                    split_panel = page.get_by_test_id("material-split-panel")
+                    split_panel.wait_for()
+                    split_geo = page.evaluate(
+                        """() => {
+                          const art = document.querySelector('[data-testid="questions-zen-layout"] article').getBoundingClientRect();
+                          const mat = document.querySelector('[data-testid="material-split-panel"]').getBoundingClientRect();
+                          return { artRight: Math.round(art.right), matLeft: Math.round(mat.left), matW: Math.round(mat.width) };
+                        }"""
+                    )
+                    assert split_geo["matLeft"] >= split_geo["artRight"] - 2 and split_geo["matW"] >= 200, split_geo
+
+                    # Contraste claro/escuro + overflow em 1280/480/360/320 px
+                    t24_light_h1 = measure_contrast(page, "h1")
+                    assert (t24_light_h1["ratio"] or 0) >= 4.5, t24_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(120)
+                    t24_dark_h1 = measure_contrast(page, "h1")
+                    assert (t24_dark_h1["ratio"] or 0) >= 4.5, t24_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    assert_strict_world_copy(page, "t24_zen_split")
+
+                    t24_ov = check_world_overflow(page, "t24_zen_split")
+                    # Mobile 360px: Material abre como Sheet drawer
+                    page.set_viewport_size({"width": 360, "height": 800})
+                    page.wait_for_timeout(120)
+                    page.get_by_test_id("material-sheet-drawer").wait_for()
+                    ov_mobile_sheet = max(0, page.evaluate("document.documentElement.scrollWidth") - 360)
+                    assert ov_mobile_sheet == 0, ov_mobile_sheet
+                    page.get_by_role("button", name="Fechar painel").click()
+                    page.set_viewport_size({"width": 1280, "height": 800})
+                    page.wait_for_timeout(120)
+
+                    # Reportar questão com motivo válido e conferir persistência
+                    page.get_by_role("button", name="Reportar questão").click()
+                    rep_dlg = page.get_by_role("dialog", name="Reportar questão")
+                    rep_dlg.wait_for()
+                    assert rep_dlg.get_by_role("radio").count() == 4
+                    rep_dlg.get_by_label("Fora do tópico / edital").click()
+                    rep_dlg.get_by_label("Observações adicionais (opcional)").fill("Checar aderência ao edital.")
+                    rep_dlg.get_by_role("button", name="Enviar reporte").click()
+                    rep_dlg.wait_for(state="detached", timeout=5000)
+
+                    # Explicar melhor com mock local Ollama sem sair da questão
+                    page.get_by_role("button", name="Explicar melhor").click()
+                    page.get_by_test_id("explain-more-panel").get_by_text(
+                        "A autoexecutoriedade exige previsão legal expressa ou situação de urgência."
+                    ).wait_for(timeout=10000)
+
+                    # Avançar para q2 (Certo/Errado) e q3 (anulada) até o resumo
+                    page.get_by_role("button", name="Próxima questão").click()
+                    page.get_by_text("Questão 2 de 3").wait_for()
+                    page.keyboard.press("c")
+                    page.keyboard.press("Enter")
+                    page.get_by_test_id("question-feedback-banner").wait_for()
+                    page.get_by_role("button", name="Próxima questão").click()
+                    page.get_by_text("Questão 3 de 3").wait_for()
+                    page.get_by_text("Questão anulada pela banca").first.wait_for()
+                    page.get_by_role("button", name="Finalizar sessão").click()
+                    sum_text = page.get_by_test_id("question-session-summary").inner_text()
+                    assert "100%" in sum_text and "NaN" not in sum_text and "Infinity" not in sum_text
+
+                    nic62_db_checks = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['question_attempts', 'question_reports'], 'readonly');
+                            const aReq = tx.objectStore('question_attempts').getAll();
+                            const rReq = tx.objectStore('question_reports').getAll();
+                            tx.oncomplete = () => {
+                              const attempts = aReq.result;
+                              const q3 = attempts.find((a) => a.questionId === 'q-nic62-3');
+                              db.close();
+                              resolve({
+                                attemptsCount: attempts.length,
+                                q3IsCorrect: q3 ? q3.isCorrect : 'missing',
+                                reportsCount: rReq.result.length,
+                              });
+                            };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    assert nic62_db_checks == {
+                        "attemptsCount": 3,
+                        "q3IsCorrect": None,
+                        "reportsCount": 1,
+                    }, nic62_db_checks
+
+                    results["scenarios"]["nic62_questions_zen_happy"] = {
+                        "status": "PASS",
+                        "dexieVersion": nic62_db_ver["version"],
+                        "assetKey": seeded_asset_key,
+                        "splitGeometry": split_geo,
+                        "dbChecks": nic62_db_checks,
+                        "contrastLightH1": t24_light_h1["ratio"],
+                        "contrastDarkH1": t24_dark_h1["ratio"],
+                        "overflowPx": {
+                            "t20": t20_ov,
+                            "t23": t23_ov,
+                            "t24Split": t24_ov,
+                            "t24MobileSheet": ov_mobile_sheet,
+                        },
+                    }
+                    ctx_nic62.close()
+
+                    # 25. NIC-62 matriz de erros (banco/filtros vazios, fallback Explicar melhor, reporte inválido, atalhos bloqueados em textarea, anulada sem NaN%)
+                    ctx_nic62_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic62_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Erro 1: banco vazio em T-23 e acesso direto a T-24
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    page.get_by_test_id("questions-filter-empty").wait_for()
+                    assert page.get_by_role("link", name="Importar PDF de prova").get_attribute("href") == "/edital/provas/importar-pdf"
+                    page.goto(f"{base_url}/estudar/questoes/sessao", wait_until="networkidle")
+                    page.get_by_role("heading", name="Nenhuma sessão ativa").wait_for()
+                    assert_strict_world_copy(page, "t24_empty")
+
+                    # Seed concurso + 1 questão válida + 1 anulada (sem provedor IA)
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_profiles', 'app_settings', 'exam_packages', 'questions'], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic62-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'Concurso Erros', category: 'Geral',
+                              questionFormat: 'a-e', targetExam: 'Analista', level: 'superior',
+                              aiGuidelines: '', radarArea: 'Geral', radarKeywords: [], status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic62-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_exam_profile', value: 'exam-nic62-err',
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-err-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'Pacote Erros', board: 'FGV', year: 2025,
+                              agency: 'TRF', role: 'Analista', level: 'superior', format: 'multiple_choice_4',
+                              source: 'pdf_import', enabled: true, isRemovable: true, questionCount: 2,
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-err-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-err-1', questionNumber: 1,
+                              statement: 'Questão para validar erros de reporte, atalhos e IA offline.',
+                              alternatives: [
+                                { letter: 'A', text: 'Primeira alternativa.' },
+                                { letter: 'B', text: 'Segunda alternativa.' },
+                                { letter: 'C', text: 'Terceira alternativa.' },
+                              ],
+                              officialAnswer: 'B', answerStatus: 'valid', board: 'FGV', year: 2025,
+                              agency: 'TRF', role: 'Analista', assetIds: [], contentHash: '7'.repeat(64), origin: 'real_exam',
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-err-2', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-err-1', questionNumber: 2,
+                              statement: 'Questão anulada sem gabarito.',
+                              alternatives: [
+                                { letter: 'A', text: 'Opção A.' },
+                                { letter: 'B', text: 'Opção B.' },
+                              ],
+                              answerStatus: 'annulled', board: 'FGV', year: 2025,
+                              agency: 'TRF', role: 'Analista', assetIds: [], contentHash: '8'.repeat(64), origin: 'real_exam',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+
+                    # Erro 2: filtro Reforço sem itens -> G-04 limpo
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    page.get_by_role("button", name="Reforço").click()
+                    page.get_by_test_id("questions-filter-empty").wait_for()
+                    page.get_by_role("button", name="Usar sessão ponderada").click()
+                    page.get_by_role("button", name="Iniciar sessão").click()
+                    page.wait_for_url("**/estudar/questoes/sessao")
+                    page.get_by_test_id("question-official-origin").wait_for()
+
+                    # Erro 3: Explicar melhor sem provedor IA mantém questão, riscada e cronômetro intactos
+                    page.get_by_role("button", name="Riscar alternativa B").click()
+                    timer_before = page.get_by_test_id("zen-timer").inner_text()
+                    page.get_by_role("button", name="Explicar melhor").click()
+                    explain_cfg_link = page.get_by_test_id("explain-more-panel").get_by_role("link", name="Configurar IA")
+                    explain_cfg_link.wait_for()
+                    assert explain_cfg_link.get_attribute("href") == "/config/ia"
+                    assert page.get_by_role("button", name="Riscar alternativa B").get_attribute("aria-pressed") == "true"
+                    assert page.locator('[data-testid="zen-timer"]').count() == 1
+                    assert timer_before != ""
+
+                    # Erro 4 & 5: Reportar sem motivo (role="alert" único) e atalhos inativos dentro do textarea
+                    page.get_by_role("button", name="Reportar questão").click()
+                    err_dlg = page.get_by_role("dialog", name="Reportar questão")
+                    err_dlg.wait_for()
+                    ta = err_dlg.get_by_label("Observações adicionais (opcional)")
+                    ta.click()
+                    ta.type("ace")
+                    ta.press("Enter")
+                    err_dlg.get_by_role("button", name="Enviar reporte").click()
+                    err_dlg.locator('[role="alert"]').first.wait_for()
+                    assert err_dlg.locator('[role="alert"]').count() == 1
+                    err_dlg.get_by_role("button", name="Cancelar").click()
+                    err_dlg.wait_for(state="detached", timeout=5000)
+
+                    # Confirmar que digitar 'a', 'c', 'e', Enter no textarea NÃO selecionou nada nem avançou
+                    assert page.get_by_test_id("question-progress-label").inner_text() == "Questão 1 de 2"
+                    assert page.locator('button[aria-label^="Alternativa "][aria-pressed="true"]').count() == 0
+
+                    # Verificar 0 reportes gravados e avançar para anulada sem NaN%
+                    rep_count = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('question_reports', 'readonly');
+                            const all = tx.objectStore('question_reports').getAll();
+                            all.onsuccess = () => { db.close(); resolve(all.result.length); };
+                          };
+                        })"""
+                    )
+                    assert rep_count == 0, rep_count
+
+                    page.keyboard.press("b")
+                    page.keyboard.press("Enter")
+                    page.get_by_test_id("question-feedback-banner").wait_for()
+                    page.get_by_role("button", name="Próxima questão").click()
+                    page.get_by_text("Questão anulada pela banca").first.wait_for()
+                    t24_err_ov = check_world_overflow(page, "t24_error_matrix")
+                    assert_strict_world_copy(page, "t24_error_matrix")
+                    page.get_by_role("button", name="Finalizar sessão").click()
+                    err_sum = page.get_by_test_id("question-session-summary").inner_text()
+                    assert "NaN" not in err_sum and "Infinity" not in err_sum
+
+                    results["scenarios"]["nic62_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyStateClean": True,
+                        "reinforcementEmptyClean": True,
+                        "explainFallbackPreservedState": True,
+                        "singleAlertInvalidReport": True,
+                        "shortcutsBlockedInTextarea": True,
+                        "annulledNoNan": True,
+                        "overflowPx": t24_err_ov,
+                    }
+                    ctx_nic62_err.close()
             finally:
                 browser.close()
     finally:
