@@ -5,6 +5,7 @@ import type {
   GuaraBackupEnvelope,
   UserProfileLocal,
 } from '../settings/local-settings.types';
+import { STUDY_PLAN_MAX_MINUTES, STUDY_PLAN_MIN_MINUTES, isValidCivilDate, type StudyBlock } from '../study-plan/study-plan.types';
 import { findSecretKeysInValue } from './backup-crypto';
 import { verifyBackupChecksum } from './backup-export';
 
@@ -22,6 +23,7 @@ const ALLOWED_DATA_KEYS = new Set([
   'examProfiles',
   'sessionLogs',
   'xpEvents',
+  'studyBlocks',
   'appearance',
 ]);
 
@@ -30,6 +32,7 @@ export interface ExistingLocalSnapshot {
   readonly examProfiles: readonly ExamProfileRecord[];
   readonly sessionLogs: readonly BackupSessionLogRecord[];
   readonly xpEvents: readonly BackupXpEventRecord[];
+  readonly studyBlocks?: readonly StudyBlock[];
 }
 
 export interface BackupImportCollectionDiff {
@@ -49,11 +52,13 @@ export interface BackupImportPreview {
   readonly examProfiles: BackupImportCollectionDiff;
   readonly sessionLogs: BackupImportCollectionDiff;
   readonly xpEvents: BackupImportCollectionDiff;
+  readonly studyBlocks: BackupImportCollectionDiff;
   readonly totals: BackupImportCollectionDiff;
   readonly newRecords: {
     readonly examProfiles: readonly ExamProfileRecord[];
     readonly sessionLogs: readonly BackupSessionLogRecord[];
     readonly xpEvents: readonly BackupXpEventRecord[];
+    readonly studyBlocks: readonly StudyBlock[];
   };
 }
 
@@ -177,6 +182,20 @@ export async function computeBackupImportPreview(
     (item) => Number.isInteger(item.points) && item.points >= 0,
   );
 
+  const studyBlocksResult = diffByKeys(
+    envelope.data.studyBlocks ?? [],
+    new Set((existing.studyBlocks ?? []).map((item) => item.id)),
+    new Set(),
+    undefined,
+    (item) =>
+      typeof item.title === 'string' &&
+      item.title.trim().length > 0 &&
+      isValidCivilDate(item.plannedDate) &&
+      Number.isInteger(item.plannedMinutes) &&
+      item.plannedMinutes >= STUDY_PLAN_MIN_MINUTES &&
+      item.plannedMinutes <= STUDY_PLAN_MAX_MINUTES,
+  );
+
   const profileAction: 'create' | 'update' | 'skip' = envelope.data.profile
     ? existing.profile
       ? 'update'
@@ -192,24 +211,29 @@ export async function computeBackupImportPreview(
     examProfiles: examResult.diff,
     sessionLogs: sessionResult.diff,
     xpEvents: xpResult.diff,
+    studyBlocks: studyBlocksResult.diff,
     totals: {
       newItems:
         examResult.diff.newItems +
         sessionResult.diff.newItems +
-        xpResult.diff.newItems,
+        xpResult.diff.newItems +
+        studyBlocksResult.diff.newItems,
       duplicateItems:
         examResult.diff.duplicateItems +
         sessionResult.diff.duplicateItems +
-        xpResult.diff.duplicateItems,
+        xpResult.diff.duplicateItems +
+        studyBlocksResult.diff.duplicateItems,
       invalidItems:
         examResult.diff.invalidItems +
         sessionResult.diff.invalidItems +
-        xpResult.diff.invalidItems,
+        xpResult.diff.invalidItems +
+        studyBlocksResult.diff.invalidItems,
     },
     newRecords: {
       examProfiles: examResult.fresh,
       sessionLogs: sessionResult.fresh,
       xpEvents: xpResult.fresh,
+      studyBlocks: studyBlocksResult.fresh,
     },
   };
 }

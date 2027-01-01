@@ -7,6 +7,7 @@ import {
   QuestionFormatSchema,
   UserProfileLocalSchema,
 } from './profile-settings.schema';
+import { StudyBlockRecordSchema } from './study-plan.schema';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -128,6 +129,7 @@ export const GuaraBackupDataSchema = z
     examProfiles: z.array(BackupExamProfileSchema),
     sessionLogs: z.array(BackupSessionLogSchema),
     xpEvents: z.array(BackupXpEventSchema),
+    studyBlocks: z.array(StudyBlockRecordSchema).optional(),
     appearance: BackupAppearanceSchema.optional(),
   })
   .strict();

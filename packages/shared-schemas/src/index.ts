@@ -30,3 +30,4 @@ export * from './ai-config.schema';
 export * from './syllabus.schema';
 export * from './syllabus-import.schema';
 export * from './question-bank.schema';
+export * from './study-plan.schema';

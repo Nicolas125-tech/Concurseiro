@@ -112,6 +112,33 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
         points: item.points,
         reason: item.reason,
       })),
+      ...(dto.data.studyBlocks
+        ? {
+            studyBlocks: dto.data.studyBlocks.map((item) => ({
+              id: item.id,
+              accountId: item.accountId,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              ...(item.deletedAt !== undefined ? { deletedAt: item.deletedAt } : {}),
+              revision: item.revision,
+              examProfileId: item.examProfileId,
+              subjectId: item.subjectId,
+              ...(item.topicId !== undefined ? { topicId: item.topicId } : {}),
+              title: item.title,
+              plannedDate: item.plannedDate,
+              plannedMinutes: item.plannedMinutes,
+              weight: item.weight,
+              status: item.status,
+              source: item.source,
+              orderIndex: item.orderIndex,
+              ...(item.notes !== undefined ? { notes: item.notes } : {}),
+              ...(item.completedAt !== undefined ? { completedAt: item.completedAt } : {}),
+              ...(item.postponedFromDate !== undefined
+                ? { postponedFromDate: item.postponedFromDate }
+                : {}),
+            })),
+          }
+        : {}),
       ...(dto.data.appearance
         ? { appearance: toCoreAppearance(dto.data.appearance) }
         : {}),
@@ -229,6 +256,7 @@ export function DataBackupSettingsPage({
         examProfiles: existing.examProfiles,
         sessionLogs: existing.sessionLogs,
         xpEvents: existing.xpEvents,
+        ...(existing.studyBlocks ? { studyBlocks: existing.studyBlocks } : {}),
       });
 
       setPreview(computedPreview);
@@ -404,6 +432,21 @@ export function DataBackupSettingsPage({
                   duplicados
                 </dd>
               </div>
+              {preview.studyBlocks.newItems > 0 || preview.studyBlocks.duplicateItems > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Blocos do plano</dt>
+                  <dd className="font-mono tabular text-foreground">
+                    <span data-testid="preview-study-blocks-new">
+                      {preview.studyBlocks.newItems}
+                    </span>{' '}
+                    novos ·{' '}
+                    <span data-testid="preview-study-blocks-dup">
+                      {preview.studyBlocks.duplicateItems}
+                    </span>{' '}
+                    duplicados
+                  </dd>
+                </div>
+              ) : null}
               <div className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <dt className="text-muted-foreground">Aparência</dt>
                 <dd className="font-medium text-foreground">
