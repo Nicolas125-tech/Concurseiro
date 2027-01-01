@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 40, snapshot_db["version"]
+                assert snapshot_db["version"] == 50, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 40, nic58_db_counts
+                assert nic58_db_counts["version"] == 50, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2401,6 +2401,439 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic59,
                     }
                     ctx_nic59_err.close()
+
+                    # Helper local clean-room para gerar PNG RGBA mínimo (4x4) sem dependências externas
+                    def build_tiny_png_bytes() -> bytes:
+                        import struct
+                        import zlib
+
+                        width, height = 4, 4
+                        raw_rows = b"".join(
+                            b"\x00" + (b"\xb8\x44\x18\xff" * width) for _ in range(height)
+                        )
+
+                        def png_chunk(chunk_type: bytes, data: bytes) -> bytes:
+                            crc = zlib.crc32(chunk_type + data) & 0xFFFFFFFF
+                            return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
+
+                        ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+                        return (
+                            b"\x89PNG\r\n\x1a\n"
+                            + png_chunk(b"IHDR", ihdr)
+                            + png_chunk(b"IDAT", zlib.compress(raw_rows))
+                            + png_chunk(b"IEND", b"")
+                        )
+
+                    exam_2col_pdf_path = Path(pdf_tmp) / "prova-2col.pdf"
+                    exam_2col_pdf_path.write_bytes(
+                        build_synthetic_pdf_bytes(
+                            [
+                                [
+                                    ("Texto para as questoes 1 a 2", 40, 770),
+                                    ("A administracao publica observa principios expressos.", 40, 750),
+                                    ("1. Segundo o texto, e principio expresso:", 40, 710),
+                                    ("A) Legalidade", 40, 690),
+                                    ("B) Pessoalidade", 40, 670),
+                                    ("C) Sigilo absoluto", 40, 650),
+                                    ("D) Informalidade", 40, 630),
+                                    ("2. O texto acima refere-se a:", 40, 590),
+                                    ("A) Direito penal", 40, 570),
+                                    ("B) Administracao publica", 40, 550),
+                                    ("C) Processo civil", 40, 530),
+                                    ("D) Contabilidade", 40, 510),
+                                    ("3. Na coluna direita, assinale a opcao correta:", 310, 750),
+                                    ("A) Opcao alfa", 310, 730),
+                                    ("B) Opcao beta", 310, 710),
+                                    ("C) Opcao gama", 310, 690),
+                                    ("D) Opcao delta", 310, 670),
+                                ]
+                            ]
+                        )
+                    )
+                    answer_key_pdf_path = Path(pdf_tmp) / "gabarito-oficial.pdf"
+                    answer_key_pdf_path.write_bytes(
+                        build_synthetic_pdf_bytes(
+                            [
+                                [
+                                    ("GABARITO OFICIAL DEFINITIVO", 40, 760),
+                                    ("1 - A", 40, 730),
+                                    ("2 - ANULADA", 40, 710),
+                                    ("3 - C (ALTERADA)", 40, 690),
+                                ]
+                            ]
+                        )
+                    )
+                    exam_reimport_pdf_path = Path(pdf_tmp) / "prova-reimportacao.pdf"
+                    exam_reimport_pdf_path.write_bytes(
+                        build_synthetic_pdf_bytes(
+                            [
+                                [
+                                    ("1. Assinale o principio da eficiencia na CF:", 40, 740),
+                                    ("A) Eficiencia", 40, 720),
+                                    ("B) Omissao", 40, 700),
+                                    ("C) Nepotismo", 40, 680),
+                                    ("D) Arbitrio", 40, 660),
+                                    ("2. Qual ente integra a administracao direta?", 40, 620),
+                                    ("A) Autarquia", 40, 600),
+                                    ("B) Uniao", 40, 580),
+                                    ("C) Fundacao", 40, 560),
+                                    ("D) Empresa publica", 40, 540),
+                                ]
+                            ]
+                        )
+                    )
+                    valid_png_path = Path(pdf_tmp) / "figura-q1.png"
+                    valid_png_path.write_bytes(build_tiny_png_bytes())
+                    fake_png_path = Path(pdf_tmp) / "falsa-imagem.png"
+                    fake_png_path.write_text("<script>alert(1)</script>", encoding="utf-8")
+
+                    # 18. NIC-73 (T-39 / T-40) fluxo feliz: prova 2 colunas + gabarito separado (anulada/alterada) + texto-base + WebP em ObjectStoragePort + dedup + manual + remover pacote inicial
+                    ctx_nic73 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic73.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic73", "TRF-3 Analista")
+
+                    page.goto(f"{base_url}/edital", wait_until="networkidle")
+                    page.get_by_role("link", name="Banco de provas").click()
+                    page.wait_for_url("**/edital/provas")
+                    page.get_by_role("heading", name="Banco de provas").wait_for()
+                    assert_strict_world_copy(page, "t39_empty")
+                    t39_empty_ov = check_world_overflow(page, "t39_empty")
+
+                    page.get_by_role("link", name="Importar prova (PDF)").click()
+                    page.wait_for_url("**/edital/provas/importar-pdf")
+                    page.get_by_role("heading", name="Importar PDF de prova real").wait_for()
+                    assert_strict_world_copy(page, "t40_initial")
+                    t40_initial_ov = check_world_overflow(page, "t40_initial")
+                    t40_light_h1 = measure_contrast(page, "h1")
+                    assert (t40_light_h1["ratio"] or 0) >= 4.5, t40_light_h1
+
+                    page.get_by_label("Título do pacote").fill("TRF-3 Analista 2025")
+                    page.get_by_label("Banca").fill("FGV")
+                    page.get_by_label("Ano").fill("2025")
+                    page.get_by_label("Órgão").fill("TRF-3")
+                    page.get_by_label("Cargo").fill("Analista Judiciário")
+                    page.locator("#exam-pdf-input").set_input_files(str(exam_2col_pdf_path))
+                    page.locator("#answer-key-pdf-input").set_input_files(str(answer_key_pdf_path))
+                    page.get_by_role("button", name="Extrair questões").click()
+
+                    page.get_by_test_id("exam-import-summary").wait_for(timeout=20000)
+                    t40_summary = page.get_by_test_id("exam-import-summary").inner_text()
+                    assert "3 novas · 0 duplicadas ignoradas" in t40_summary, t40_summary
+
+                    # Zero caixas aninhadas na revisão
+                    t40_nested = page.evaluate(
+                        "document.querySelectorAll('li article, li [data-slot=\"card\"]').length"
+                    )
+                    assert t40_nested == 0, t40_nested
+
+                    # Confirma G-03 (Atividades) registrando leitura da prova
+                    page.get_by_role("button", name="Atividades").click()
+                    page.get_by_role("dialog", name="Atividades recentes").wait_for()
+                    t40_act_text = page.get_by_role("dialog", name="Atividades recentes").inner_text()
+                    assert "Lendo prova em PDF" in t40_act_text, t40_act_text
+                    assert "100%" in t40_act_text, t40_act_text
+                    page.get_by_role("button", name="Fechar atividades").click()
+
+                    # Confirma badges Anulada e Alterada + texto-base agrupado
+                    review_body = page.inner_text("main")
+                    assert "Anulada" in review_body, review_body
+                    assert "Alterada" in review_body, review_body
+                    assert "Texto para as questoes 1 a 2" in review_body, review_body
+
+                    # Anexa imagem PNG válida na Q1 -> reencode WebP no IndexedDbBlobAdapter
+                    first_q_row = page.get_by_test_id("review-question-row-1")
+                    first_q_row.get_by_role("button", name="Anexar ou recortar imagem").click()
+                    page.get_by_role("dialog", name="Anexar ou recortar imagem").wait_for()
+                    page.get_by_role("button", name="Enviar imagem").click()
+                    page.locator("#question-image-upload").set_input_files(str(valid_png_path))
+                    page.get_by_label("Texto alternativo (obrigatório)").fill("Figura da questão 1")
+                    page.get_by_role("button", name="Anexar imagem").click()
+                    page.get_by_alt_text("Figura da questão 1").wait_for(timeout=10000)
+
+                    # Edita enunciado da Q1 antes de confirmar
+                    first_stmt = first_q_row.get_by_label("Enunciado")
+                    first_stmt.fill("Segundo o texto revisado, é princípio expresso na Constituição:")
+
+                    assert_strict_world_copy(page, "t40_review")
+                    t40_review_ov = check_world_overflow(page, "t40_review")
+                    page.get_by_role("button", name="Ativar tema escuro").click()
+                    page.wait_for_timeout(80)
+                    t40_dark_h1 = measure_contrast(page, "h1")
+                    assert (t40_dark_h1["ratio"] or 0) >= 4.5, t40_dark_h1
+                    page.get_by_role("button", name="Ativar tema claro").click()
+                    page.wait_for_timeout(80)
+
+                    page.get_by_role("button", name="Confirmar importação").click()
+                    page.get_by_test_id("exam-import-result").wait_for(timeout=15000)
+                    t40_result = page.get_by_test_id("exam-import-result").inner_text()
+                    assert "3 adicionadas · 0 duplicadas ignoradas" in t40_result, t40_result
+
+                    # Reimportação exata do mesmo PDF (sem edição) confirmando 0 adicionadas · 2 duplicadas ignoradas
+                    page.get_by_role("button", name="Importar outra prova").click()
+                    page.get_by_label("Título do pacote").fill("TCE-SP 2025")
+                    page.get_by_label("Banca").fill("VUNESP")
+                    page.get_by_label("Ano").fill("2025")
+                    page.get_by_label("Órgão").fill("TCE-SP")
+                    page.get_by_label("Cargo").fill("Auditor")
+                    page.locator("#exam-pdf-input").set_input_files(str(exam_reimport_pdf_path))
+                    page.get_by_role("button", name="Extrair questões").click()
+                    page.get_by_test_id("exam-import-summary").wait_for(timeout=15000)
+                    page.get_by_role("button", name="Confirmar importação").click()
+                    page.get_by_test_id("exam-import-result").wait_for(timeout=15000)
+                    assert "2 adicionadas · 0 duplicadas ignoradas" in page.get_by_test_id("exam-import-result").inner_text()
+
+                    page.get_by_role("button", name="Importar outra prova").click()
+                    page.get_by_label("Título do pacote").fill("TCE-SP 2025 Reenvio")
+                    page.get_by_label("Banca").fill("VUNESP")
+                    page.get_by_label("Ano").fill("2025")
+                    page.get_by_label("Órgão").fill("TCE-SP")
+                    page.get_by_label("Cargo").fill("Auditor")
+                    page.locator("#exam-pdf-input").set_input_files(str(exam_reimport_pdf_path))
+                    page.get_by_role("button", name="Extrair questões").click()
+                    page.get_by_test_id("exam-import-summary").wait_for(timeout=15000)
+                    assert "0 novas · 2 duplicadas ignoradas" in page.get_by_test_id("exam-import-summary").inner_text()
+                    page.get_by_role("button", name="Confirmar importação").click()
+                    page.get_by_test_id("exam-import-result").wait_for(timeout=15000)
+                    reimport_result_text = page.get_by_test_id("exam-import-result").inner_text()
+                    assert "0 adicionadas · 2 duplicadas ignoradas" in reimport_result_text, reimport_result_text
+
+                    # Verifica blob WebP gravado exclusivamente em ObjectStoragePort e zero em localStorage
+                    blob_check = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const lsKeys = Object.keys(localStorage).map(k => ({ k, v: localStorage.getItem(k) || '' }));
+                          const leakedToLs = lsKeys.some(entry => entry.v.includes('image/webp') || entry.v.includes('blob_objects'));
+                          const req = indexedDB.open('guara_blob_objects_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('blob_objects', 'readonly');
+                            const all = tx.objectStore('blob_objects').getAll();
+                            all.onsuccess = () => {
+                              db.close();
+                              resolve({
+                                leakedToLs,
+                                count: all.result.length,
+                                mimeTypes: all.result.map(r => r.mimeType),
+                                keys: all.result.map(r => r.objectKey),
+                              });
+                            };
+                          };
+                        })"""
+                    )
+                    assert blob_check["leakedToLs"] is False, blob_check
+                    assert blob_check["count"] >= 1, blob_check
+                    assert all(m == "image/webp" for m in blob_check["mimeTypes"]), blob_check
+                    assert all(re.fullmatch(r"[a-f0-9]{64}\.webp", k) for k in blob_check["keys"]), blob_check
+
+                    # Volta para T-39 (/edital/provas), verifica metadados, imagem, toggle ativo/inativo, questão manual e remoção de pacote inicial
+                    page.get_by_role("link", name="Abrir Banco de provas").click()
+                    page.wait_for_url("**/edital/provas")
+                    page.get_by_text("TRF-3 Analista 2025").wait_for()
+                    assert "FGV" in page.inner_text("main")
+                    assert "2025" in page.inner_text("main")
+                    assert "TRF-3" in page.inner_text("main")
+                    assert "Analista Judiciário" in page.inner_text("main")
+                    page.get_by_role("button", name="TRF-3 Analista 2025", exact=True).click()
+                    page.get_by_alt_text("Figura da questão 1").wait_for(timeout=10000)
+
+                    # Toggle ativo/inativo
+                    pkg_switch = page.get_by_role("switch", name="Ativar ou desativar TRF-3 Analista 2025")
+                    assert pkg_switch.get_attribute("aria-checked") == "true"
+                    pkg_switch.click()
+                    page.wait_for_timeout(120)
+                    assert pkg_switch.get_attribute("aria-checked") == "false"
+
+                    # Cadastrar questão manual
+                    page.get_by_role("button", name="Adicionar questão manual").click()
+                    manual_dialog = page.get_by_role("dialog", name="Adicionar questão manual")
+                    manual_dialog.wait_for()
+                    manual_dialog.get_by_label("Banca").fill("CEBRASPE")
+                    manual_dialog.get_by_label("Ano").fill("2024")
+                    manual_dialog.get_by_label("Órgão").fill("PF")
+                    manual_dialog.get_by_label("Cargo").fill("Agente")
+                    manual_dialog.get_by_label("Formato").select_option("cebraspe_tf")
+                    manual_dialog.get_by_label("Enunciado").fill("A competência administrativa é irrenunciável nos termos da lei.")
+                    manual_dialog.get_by_label("Gabarito oficial").select_option("C_TF")
+                    manual_dialog.get_by_role("button", name="Salvar questão").click()
+                    page.get_by_text("PF — Agente (2024)").wait_for()
+
+                    # Semear pacote starter_public e confirmar remoção acessível
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_packages', 'questions'], 'readwrite');
+                            tx.objectStore('exam_packages').put({
+                              id: 'starter-pkg-e2e',
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 1,
+                              title: 'Coleção inicial pública',
+                              board: 'FCC',
+                              year: 2024,
+                              agency: 'TRT-2',
+                              role: 'Técnico',
+                              level: 'medio',
+                              format: 'multiple_choice_4',
+                              source: 'starter_public',
+                              enabled: true,
+                              isRemovable: true,
+                              questionCount: 1,
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'starter-q-e2e',
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 1,
+                              examPackageId: 'starter-pkg-e2e',
+                              questionNumber: 1,
+                              statement: 'Questão pública inicial sobre atos.',
+                              alternatives: [],
+                              officialAnswer: 'A',
+                              answerStatus: 'valid',
+                              board: 'FCC',
+                              year: 2024,
+                              agency: 'TRT-2',
+                              role: 'Técnico',
+                              assetIds: [],
+                              contentHash: 'd'.repeat(64),
+                              canonicalKey: 'exam:' + 'd'.repeat(64),
+                              origin: 'real_exam',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_text("Coleção inicial pública").wait_for()
+                    page.get_by_role("button", name="Remover Coleção inicial pública").click()
+                    page.get_by_role("button", name="Confirmar remoção").click()
+                    pkg_list = page.get_by_role("list", name="Pacotes de provas reais")
+                    pkg_list.get_by_text("Coleção inicial pública").wait_for(state="detached", timeout=5000)
+                    assert pkg_list.get_by_text("Coleção inicial pública").count() == 0
+
+                    assert_strict_world_copy(page, "t39_populated")
+                    t39_pop_ov = check_world_overflow(page, "t39_populated")
+
+                    results["scenarios"]["nic73_question_bank_happy"] = {
+                        "status": "PASS",
+                        "t40Summary": t40_summary,
+                        "t40Result": t40_result,
+                        "reimportResult": reimport_result_text,
+                        "blobCheck": blob_check,
+                        "contrastLightH1": t40_light_h1["ratio"],
+                        "contrastDarkH1": t40_dark_h1["ratio"],
+                        "overflowPx": {
+                            "t39Empty": t39_empty_ov,
+                            "t39Populated": t39_pop_ov,
+                            "t40Initial": t40_initial_ov,
+                            "t40Review": t40_review_ov,
+                        },
+                    }
+                    ctx_nic73.close()
+
+                    # 19. NIC-73 matriz de erros (PDF inválido/vazio/corrompido, imagem inválida, formulário manual incompleto)
+                    ctx_nic73_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic73_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Manual incompleto em T-39
+                    page.goto(f"{base_url}/edital/provas", wait_until="networkidle")
+                    page.get_by_role("button", name="Adicionar questão manual").click()
+                    manual_err_dlg = page.get_by_role("dialog", name="Adicionar questão manual")
+                    manual_err_dlg.wait_for()
+                    manual_err_dlg.get_by_role("button", name="Salvar questão").click()
+                    manual_err_dlg.locator('[role="alert"]').first.wait_for()
+                    assert manual_err_dlg.locator('[role="alert"]').count() == 1, "manual_incomplete"
+                    manual_err_msg = manual_err_dlg.locator('[role="alert"]').first.inner_text()
+                    manual_err_dlg.get_by_role("button", name="Cancelar").click()
+
+                    # PDFs inválidos em T-40
+                    page.goto(f"{base_url}/edital/provas/importar-pdf", wait_until="networkidle")
+                    page.get_by_label("Título do pacote").fill("Prova Inválida")
+                    page.get_by_label("Banca").fill("FGV")
+                    page.get_by_label("Ano").fill("2025")
+                    page.get_by_label("Órgão").fill("TRF")
+                    page.get_by_label("Cargo").fill("Analista")
+
+                    nic73_pdf_errors: dict[str, str] = {}
+                    for case_name, bad_path in (
+                        ("txt_renamed_pdf", fake_txt_pdf_path),
+                        ("empty_pdf", empty_pdf_path),
+                        ("corrupted_pdf", corrupted_pdf_path),
+                    ):
+                        page.locator("#exam-pdf-input").set_input_files(str(bad_path))
+                        page.get_by_role("button", name="Extrair questões").click()
+                        page.locator('[role="alert"]').first.wait_for(timeout=15000)
+                        assert page.locator('[role="alert"]').count() == 1, case_name
+                        nic73_pdf_errors[case_name] = page.locator('[role="alert"]').first.inner_text()
+
+                    # Imagem inválida no CanvasCropDialog (usando PDF válido mínimo primeiro)
+                    page.locator("#exam-pdf-input").set_input_files(str(exam_reimport_pdf_path))
+                    page.get_by_role("button", name="Extrair questões").click()
+                    page.get_by_test_id("exam-import-summary").wait_for(timeout=15000)
+                    page.get_by_test_id("review-question-row-1").get_by_role(
+                        "button", name="Anexar ou recortar imagem"
+                    ).click()
+                    page.get_by_role("dialog", name="Anexar ou recortar imagem").wait_for()
+                    page.get_by_role("button", name="Enviar imagem").click()
+                    page.locator("#question-image-upload").set_input_files(str(fake_png_path))
+                    page.get_by_role("button", name="Anexar imagem").click()
+                    dialog_alert = page.get_by_role("dialog", name="Anexar ou recortar imagem").locator('[role="alert"]')
+                    dialog_alert.wait_for()
+                    assert dialog_alert.count() == 1, "invalid_image_magic"
+                    invalid_img_msg = dialog_alert.inner_text()
+                    page.get_by_role("dialog", name="Anexar ou recortar imagem").get_by_role("button", name="Cancelar").click()
+
+                    nic73_db_counts = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_packages', 'shared_passages', 'questions', 'question_assets'], 'readonly');
+                            const out = {};
+                            let pending = 4;
+                            for (const storeName of ['exam_packages', 'shared_passages', 'questions', 'question_assets']) {
+                              const all = tx.objectStore(storeName).getAll();
+                              all.onsuccess = () => {
+                                out[storeName] = all.result.length;
+                                pending -= 1;
+                                if (pending === 0) { db.close(); resolve(out); }
+                              };
+                            }
+                          };
+                        })"""
+                    )
+                    assert nic73_db_counts == {
+                        "exam_packages": 0,
+                        "shared_passages": 0,
+                        "questions": 0,
+                        "question_assets": 0,
+                    }, nic73_db_counts
+                    err_ov_nic73 = check_world_overflow(page, "t40_error_matrix")
+                    assert_strict_world_copy(page, "t40_error_matrix")
+
+                    results["scenarios"]["nic73_error_matrix"] = {
+                        "status": "PASS",
+                        "manualIncompleteError": manual_err_msg,
+                        "pdfErrors": nic73_pdf_errors,
+                        "invalidImageError": invalid_img_msg,
+                        "dbCounts": nic73_db_counts,
+                        "overflowPx": err_ov_nic73,
+                    }
+                    ctx_nic73_err.close()
             finally:
                 browser.close()
     finally:
