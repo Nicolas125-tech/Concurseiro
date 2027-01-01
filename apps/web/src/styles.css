@@ -248,3 +248,84 @@
     background-color: var(--surface-2);
   }
 }
+
+.guara-flip-scene {
+  perspective: 75em;
+}
+
+.guara-flip-card {
+  display: grid;
+  transform-style: preserve-3d;
+  transform: rotateY(0deg);
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-flip-card[data-flipped='true'] {
+  transform: rotateY(180deg);
+}
+
+.guara-flip-face {
+  grid-area: 1 / 1;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  opacity: 1;
+  transition-property: opacity;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-flip-face-back {
+  transform: rotateY(180deg);
+}
+
+.guara-flip-card[data-flipped='false'] .guara-flip-face-back {
+  pointer-events: none;
+}
+
+.guara-flip-card[data-flipped='true'] .guara-flip-face-front {
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guara-flip-card {
+    transform: none !important;
+    transform-style: flat;
+    transition-property: opacity;
+    transition-duration: var(--duration-instant) !important;
+  }
+
+  .guara-flip-face {
+    backface-visibility: visible;
+    -webkit-backface-visibility: visible;
+    transform: none !important;
+    transition-property: opacity;
+    transition-duration: var(--duration-instant) !important;
+  }
+
+  .guara-flip-card[data-flipped='false'] .guara-flip-face-back,
+  .guara-flip-card[data-flipped='true'] .guara-flip-face-front {
+    opacity: 0;
+  }
+}
+
+[data-reduced-motion='true'] .guara-flip-card {
+  transform: none !important;
+  transform-style: flat;
+  transition-property: opacity;
+  transition-duration: var(--duration-instant) !important;
+}
+
+[data-reduced-motion='true'] .guara-flip-face {
+  backface-visibility: visible;
+  -webkit-backface-visibility: visible;
+  transform: none !important;
+  transition-property: opacity;
+  transition-duration: var(--duration-instant) !important;
+}
+
+[data-reduced-motion='true'] .guara-flip-card[data-flipped='false'] .guara-flip-face-back,
+[data-reduced-motion='true'] .guara-flip-card[data-flipped='true'] .guara-flip-face-front {
+  opacity: 0;
+}

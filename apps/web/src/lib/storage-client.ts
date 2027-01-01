@@ -12,6 +12,8 @@ import {
   type BackupXpEventRecord,
   type ErrorEntry,
   type ExamProfileRecord,
+  type Flashcard,
+  type FlashcardDeck,
   type GuaraBackupData,
   type GuaraBackupEnvelope,
   type MockExamRun,
@@ -353,6 +355,20 @@ export async function listErrorEntries(
   return storage.list<ErrorEntry>('error_entries', { accountId });
 }
 
+export async function listFlashcardDecks(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly FlashcardDeck[]> {
+  return storage.list<FlashcardDeck>('flashcard_decks', { accountId });
+}
+
+export async function listFlashcards(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly Flashcard[]> {
+  return storage.list<Flashcard>('flashcards', { accountId });
+}
+
 export async function collectBackupSnapshot(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
@@ -368,6 +384,8 @@ export async function collectBackupSnapshot(
     questionReports,
     mockExamRuns,
     errorEntries,
+    flashcardDecks,
+    flashcards,
   ] = await Promise.all([
     getUserProfile(storage, accountId),
     listExamProfiles(storage, accountId),
@@ -378,6 +396,8 @@ export async function collectBackupSnapshot(
     listQuestionReports(storage, accountId),
     listMockExamRuns(storage, accountId),
     listErrorEntries(storage, accountId),
+    listFlashcardDecks(storage, accountId),
+    listFlashcards(storage, accountId),
   ]);
 
   return {
@@ -390,6 +410,8 @@ export async function collectBackupSnapshot(
     ...(questionReports.length > 0 ? { questionReports } : {}),
     ...(mockExamRuns.length > 0 ? { mockExamRuns } : {}),
     ...(errorEntries.length > 0 ? { errorEntries } : {}),
+    ...(flashcardDecks.length > 0 ? { flashcardDecks } : {}),
+    ...(flashcards.length > 0 ? { flashcards } : {}),
     ...(appearance ? { appearance } : {}),
   };
 }
@@ -482,6 +504,22 @@ export async function applyBackupImport(
       accountId,
     }));
     await storage.putMany('error_entries', scopedErrors);
+  }
+
+  if (preview.newRecords.flashcardDecks.length > 0) {
+    const scopedDecks = preview.newRecords.flashcardDecks.map((deck) => ({
+      ...deck,
+      accountId,
+    }));
+    await storage.putMany('flashcard_decks', scopedDecks);
+  }
+
+  if (preview.newRecords.flashcards.length > 0) {
+    const scopedCards = preview.newRecords.flashcards.map((card) => ({
+      ...card,
+      accountId,
+    }));
+    await storage.putMany('flashcards', scopedCards);
   }
 
   if (preview.envelope.data.appearance && applyAppearanceFn) {

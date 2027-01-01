@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { CheckCircle2, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ERROR_REASON_LABELS,
   GRADUATION_CONSECUTIVE_HITS,
@@ -19,6 +19,7 @@ import {
   reviewErrorEntry,
   updateErrorEntry,
 } from '../../lib/error-notebook-client';
+import { createDefaultDueFlashcardsQueuePort, flashcardsQueryKeys } from '../../lib/flashcards-client';
 import { getTodayCivilDate } from '@guara/core';
 import { storageAdapter } from '../../lib/storage-client';
 import {
@@ -29,26 +30,13 @@ import {
 } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
 import { useZenSessionStore } from '../../stores/zen-session.store';
+import { FlashcardFlipCard } from '../flashcards/FlashcardFlipCard';
 
 export interface GuidedReviewZenPageProps {
   readonly storage?: StoragePort;
   readonly accountId?: string;
   readonly clock?: ClockPort;
   readonly dueFlashcardsPort?: DueFlashcardsQueuePort;
-}
-
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName.toLowerCase();
-  if (tag === 'input' || tag === 'textarea' || tag === 'select' || tag === 'button' || tag === 'a') {
-    return true;
-  }
-  if (target.isContentEditable) {
-    return true;
-  }
-  return target.closest('[contenteditable="true"]') !== null;
 }
 
 export function GuidedReviewZenPage({
@@ -87,6 +75,10 @@ export function GuidedReviewZenPage({
     queryFn: () => fetchActiveExamProfileId(storage, accountId),
   });
   const activeExamId = resolveEffectiveActiveExamId(profiles, storedExamId, storeActiveExamId);
+  const resolvedDueFlashcardsPort = useMemo(
+    () => dueFlashcardsPort ?? createDefaultDueFlashcardsQueuePort(storage, clock),
+    [dueFlashcardsPort, storage, clock],
+  );
 
   const { data: catalog } = useQuery({
     queryKey: errorNotebookQueryKeys.catalog(accountId),
@@ -101,7 +93,7 @@ export function GuidedReviewZenPage({
         clock,
         accountId,
         examProfileId: activeExamId,
-        ...(dueFlashcardsPort ? { dueFlashcardsPort } : {}),
+        dueFlashcardsPort: resolvedDueFlashcardsPort,
       }),
   });
 
@@ -137,30 +129,6 @@ export function GuidedReviewZenPage({
     }
     setFlipped((prev) => !prev);
   }, [currentItem]);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.code !== 'Space' && event.key !== ' ') {
-        return;
-      }
-      if (event.ctrlKey || event.metaKey || event.altKey) {
-        return;
-      }
-      if (document.querySelector('[role="dialog"]') !== null) {
-        return;
-      }
-      if (isEditableElement(event.target) || isEditableElement(document.activeElement)) {
-        return;
-      }
-      if (currentItem?.kind === 'flashcard') {
-        event.preventDefault();
-        handleFlipFlashcard();
-      }
-    }
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [currentItem, handleFlipFlashcard]);
 
   async function handleRateError(hit: boolean) {
     if (!currentItem || currentItem.kind !== 'error' || busy) {
@@ -235,8 +203,8 @@ export function GuidedReviewZenPage({
     setFeedback(null);
 
     try {
-      if (dueFlashcardsPort?.gradeFlashcard) {
-        await dueFlashcardsPort.gradeFlashcard({
+      if (resolvedDueFlashcardsPort.gradeFlashcard) {
+        await resolvedDueFlashcardsPort.gradeFlashcard({
           accountId,
           flashcardId: currentItem.flashcard.id,
           quality,
@@ -251,6 +219,9 @@ export function GuidedReviewZenPage({
       setFlipped(false);
       void queryClient.invalidateQueries({
         queryKey: errorNotebookQueryKeys.all(accountId),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: flashcardsQueryKeys.all(accountId),
       });
       void queryClient.invalidateQueries({
         queryKey: ['daily-trail', accountId],
@@ -508,85 +479,15 @@ export function GuidedReviewZenPage({
         </article>
       ) : (
         <article className="flex min-w-0 flex-col gap-5">
-          {currentItem.flashcard.deckTitle ? (
-            <p className="text-xs font-semibold text-muted-foreground">
-              {currentItem.flashcard.deckTitle}
-            </p>
-          ) : null}
-
-          <div
-            data-testid="guided-flashcard-face"
-            className="flex min-h-44 flex-col justify-center gap-4 border-y border-border py-6"
-          >
-            <h1 className="prose-measure whitespace-pre-wrap break-words font-display text-2xl font-bold leading-snug text-foreground">
-              {currentItem.flashcard.front}
-            </h1>
-            {flipped ? (
-              <p
-                data-testid="guided-flashcard-back"
-                className="prose-measure whitespace-pre-wrap break-words border-t border-border pt-4 text-base leading-relaxed text-foreground"
-              >
-                {currentItem.flashcard.back}
-              </p>
-            ) : null}
-          </div>
-
-          {!flipped ? (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                type="button"
-                variant="default"
-                size="md"
-                onClick={handleFlipFlashcard}
-                className="gap-1.5"
-              >
-                <RotateCcw className="size-4" aria-hidden="true" />
-                Virar cartão (Espaço)
-              </Button>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center gap-2.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleRateFlashcard('again')}
-              >
-                Errei
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleRateFlashcard('hard')}
-              >
-                Difícil
-              </Button>
-              <Button
-                type="button"
-                variant="default"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleRateFlashcard('good')}
-              >
-                Bom
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() => void handleRateFlashcard('easy')}
-              >
-                Fácil
-              </Button>
-            </div>
-          )}
-          <p className="text-xs text-muted-foreground">
-            Atalho: Espaço para virar o cartão (ignorado dentro de campos de texto).
-          </p>
+          <FlashcardFlipCard
+            front={currentItem.flashcard.front}
+            back={currentItem.flashcard.back}
+            deckTitle={currentItem.flashcard.deckTitle}
+            flipped={flipped}
+            onToggleFlip={handleFlipFlashcard}
+            onRate={(rating) => void handleRateFlashcard(rating)}
+            busy={busy}
+          />
         </article>
       )}
     </div>

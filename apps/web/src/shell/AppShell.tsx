@@ -46,7 +46,24 @@ export function AppShell({ children }: AppShellProps) {
         return;
       }
 
-      if (quickModalOpen || event.ctrlKey || event.metaKey || event.altKey) {
+      if (
+        quickModalOpen ||
+        zenMode ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return;
+      }
+      if (document.querySelector('[role="dialog"]') !== null) {
+        return;
+      }
+      if (
+        document.querySelector('[data-testid="flashcard-flip-card"]') !== null &&
+        event.key >= '1' &&
+        event.key <= '4'
+      ) {
         return;
       }
       if (isEditableTarget(event.target)) {
@@ -62,7 +79,7 @@ export function AppShell({ children }: AppShellProps) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigate, quickModalOpen, setQuickModalOpen]);
+  }, [navigate, quickModalOpen, setQuickModalOpen, zenMode]);
 
   return (
     <div className="min-h-screen w-full bg-background text-foreground">

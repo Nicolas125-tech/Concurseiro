@@ -29,6 +29,9 @@ import {
   createDefaultDueReviewsSummaryPort,
 } from '../../lib/error-notebook-client';
 import {
+  createDefaultDueFlashcardsQueuePort,
+} from '../../lib/flashcards-client';
+import {
   fetchFinalSprintManualEnabled,
   finalSprintQueryKeys,
 } from '../../lib/final-sprint-client';
@@ -102,8 +105,13 @@ export function TodayPage({
   const activeExam = profiles.find((profile) => profile.id === activeExamId) ?? null;
 
   const resolvedDueReviewsPort = useMemo(
-    () => dueReviewsPort ?? createDefaultDueReviewsSummaryPort(storage),
-    [dueReviewsPort, storage],
+    () =>
+      dueReviewsPort ??
+      createDefaultDueReviewsSummaryPort(
+        storage,
+        createDefaultDueFlashcardsQueuePort(storage, clock),
+      ),
+    [dueReviewsPort, storage, clock],
   );
 
   const { data: trailData, isLoading: trailLoading } = useQuery({

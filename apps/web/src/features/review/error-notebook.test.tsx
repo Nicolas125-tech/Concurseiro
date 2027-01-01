@@ -347,12 +347,16 @@ describe('Review Hub (T-29), Guided Review Zen (T-30) and Error Notebook (T-32)'
     ).toBeTruthy();
 
     // Pressionar Espaço vira o cartão
+    expect(screen.getByTestId('flashcard-back-face').getAttribute('aria-hidden')).toBe('true');
     fireEvent.keyDown(window, { key: ' ', code: 'Space' });
+    await waitFor(() => {
+      expect(screen.getByTestId('flashcard-back-face').getAttribute('aria-hidden')).toBe('false');
+    });
     expect(
-      await screen.findByText('Autoexecutoriedade não abrange cobrança coercitiva de multa.'),
+      screen.getByText('Autoexecutoriedade não abrange cobrança coercitiva de multa.'),
     ).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bom' }));
+    fireEvent.click(screen.getByRole('button', { name: /Bom/i }));
     expect(await screen.findByText('Revisão concluída')).toBeTruthy();
 
     const saved = await h.storage.getById<ErrorEntry>('error_entries', 'local', 'err-due-1');
