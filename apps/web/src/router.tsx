@@ -76,6 +76,9 @@ const LazyTopicDetailPage = lazy(
 const LazyImportSyllabusPage = lazy(
   () => import('./features/syllabus-import/ImportSyllabusPage'),
 );
+const LazyWeeklyPlanPage = lazy(
+  () => import('./features/study-plan/WeeklyPlanPage'),
+);
 const LazyExamBankPage = lazy(
   () => import('./features/question-bank/ExamBankPage'),
 );
@@ -297,6 +300,13 @@ const appContentRoutes = ROUTES_CATALOG.filter(
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
             <LazyImportSyllabusPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/edital/plano') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyWeeklyPlanPage />
           </Suspense>
         );
       }

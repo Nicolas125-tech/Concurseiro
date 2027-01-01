@@ -14,6 +14,7 @@ import {
   type GuaraBackupData,
   type GuaraBackupEnvelope,
   type QuickLogParsed,
+  type StudyBlock,
   type UserProfileLocal,
   type WipeLocalDataResult,
 } from '@guara/core';
@@ -313,16 +314,24 @@ export async function upsertActivityRecord(
   return storage.put('activities', record);
 }
 
+export async function listStudyBlocks(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly StudyBlock[]> {
+  return storage.list<StudyBlock>('study_blocks', { accountId });
+}
+
 export async function collectBackupSnapshot(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
   appearance?: AppearancePreferences,
 ): Promise<GuaraBackupData> {
-  const [profile, examProfiles, sessionLogs, xpEvents] = await Promise.all([
+  const [profile, examProfiles, sessionLogs, xpEvents, studyBlocks] = await Promise.all([
     getUserProfile(storage, accountId),
     listExamProfiles(storage, accountId),
     listSessionLogs(storage, accountId),
     listXpEvents(storage, accountId),
+    listStudyBlocks(storage, accountId),
   ]);
 
   return {
@@ -330,6 +339,7 @@ export async function collectBackupSnapshot(
     examProfiles,
     sessionLogs,
     xpEvents,
+    ...(studyBlocks.length > 0 ? { studyBlocks } : {}),
     ...(appearance ? { appearance } : {}),
   };
 }
@@ -382,6 +392,14 @@ export async function applyBackupImport(
       accountId,
     }));
     await storage.putMany('xp_events', scopedXp);
+  }
+
+  if (preview.newRecords.studyBlocks.length > 0) {
+    const scopedBlocks = preview.newRecords.studyBlocks.map((block) => ({
+      ...block,
+      accountId,
+    }));
+    await storage.putMany('study_blocks', scopedBlocks);
   }
 
   if (preview.envelope.data.appearance && applyAppearanceFn) {
