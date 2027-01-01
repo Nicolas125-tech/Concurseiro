@@ -100,6 +100,12 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
         correctQuestions: item.correctQuestions,
         subjectQuery: item.subjectQuery,
         ...(item.board !== undefined ? { board: item.board } : {}),
+        ...(item.durationSeconds !== undefined
+          ? { durationSeconds: item.durationSeconds }
+          : {}),
+        ...(item.durationMinutes !== undefined
+          ? { durationMinutes: item.durationMinutes }
+          : {}),
       })),
       xpEvents: dto.data.xpEvents.map((item) => ({
         id: item.id,
@@ -136,6 +142,44 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
               ...(item.postponedFromDate !== undefined
                 ? { postponedFromDate: item.postponedFromDate }
                 : {}),
+            })),
+          }
+        : {}),
+      ...(dto.data.questionAttempts
+        ? {
+            questionAttempts: dto.data.questionAttempts.map((item) => ({
+              id: item.id,
+              accountId: item.accountId,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              ...(item.deletedAt !== undefined ? { deletedAt: item.deletedAt } : {}),
+              revision: item.revision,
+              sessionId: item.sessionId,
+              examProfileId: item.examProfileId,
+              questionId: item.questionId,
+              ...(item.subjectId !== undefined ? { subjectId: item.subjectId } : {}),
+              ...(item.topicId !== undefined ? { topicId: item.topicId } : {}),
+              ...(item.selectedOption !== undefined ? { selectedOption: item.selectedOption } : {}),
+              isCorrect: item.isCorrect,
+              struckOptions: item.struckOptions,
+              elapsedMs: item.elapsedMs,
+              idempotencyKey: item.idempotencyKey,
+            })),
+          }
+        : {}),
+      ...(dto.data.questionReports
+        ? {
+            questionReports: dto.data.questionReports.map((item) => ({
+              id: item.id,
+              accountId: item.accountId,
+              createdAt: item.createdAt,
+              updatedAt: item.updatedAt,
+              ...(item.deletedAt !== undefined ? { deletedAt: item.deletedAt } : {}),
+              revision: item.revision,
+              questionId: item.questionId,
+              reason: item.reason,
+              ...(item.details !== undefined ? { details: item.details } : {}),
+              status: item.status,
             })),
           }
         : {}),
@@ -257,6 +301,8 @@ export function DataBackupSettingsPage({
         sessionLogs: existing.sessionLogs,
         xpEvents: existing.xpEvents,
         ...(existing.studyBlocks ? { studyBlocks: existing.studyBlocks } : {}),
+        ...(existing.questionAttempts ? { questionAttempts: existing.questionAttempts } : {}),
+        ...(existing.questionReports ? { questionReports: existing.questionReports } : {}),
       });
 
       setPreview(computedPreview);
@@ -442,6 +488,38 @@ export function DataBackupSettingsPage({
                     novos ·{' '}
                     <span data-testid="preview-study-blocks-dup">
                       {preview.studyBlocks.duplicateItems}
+                    </span>{' '}
+                    duplicados
+                  </dd>
+                </div>
+              ) : null}
+              {preview.questionAttempts.newItems > 0 ||
+              preview.questionAttempts.duplicateItems > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Tentativas de questões</dt>
+                  <dd className="font-mono tabular text-foreground">
+                    <span data-testid="preview-attempts-new">
+                      {preview.questionAttempts.newItems}
+                    </span>{' '}
+                    novas ·{' '}
+                    <span data-testid="preview-attempts-dup">
+                      {preview.questionAttempts.duplicateItems}
+                    </span>{' '}
+                    duplicadas
+                  </dd>
+                </div>
+              ) : null}
+              {preview.questionReports.newItems > 0 ||
+              preview.questionReports.duplicateItems > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Reportes de questões</dt>
+                  <dd className="font-mono tabular text-foreground">
+                    <span data-testid="preview-reports-new">
+                      {preview.questionReports.newItems}
+                    </span>{' '}
+                    novos ·{' '}
+                    <span data-testid="preview-reports-dup">
+                      {preview.questionReports.duplicateItems}
                     </span>{' '}
                     duplicados
                   </dd>

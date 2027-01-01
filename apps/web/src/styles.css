@@ -198,3 +198,53 @@
 .guara-checkbox {
   border-radius: var(--radius-xs);
 }
+
+.guara-zen-progress-fill {
+  width: 100%;
+  transform-origin: left center;
+  transition-property: transform;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-zen-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+@media (min-width: 48.0625em) {
+  .guara-zen-split[data-material-open='true'] {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.guara-option-btn {
+  background-color: var(--surface);
+  color: var(--text);
+  border: var(--border-thin) solid var(--border);
+  border-bottom-width: var(--border-tactile);
+  border-radius: var(--radius-md);
+}
+
+.guara-option-btn[data-selected='true'] {
+  background-color: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.guara-option-btn[data-feedback='correct'] {
+  background-color: var(--success-soft);
+  border-color: var(--success);
+}
+
+.guara-option-btn[data-feedback='wrong'] {
+  background-color: var(--danger-bg);
+  border-color: var(--danger);
+}
+
+@media (hover: hover) {
+  .guara-option-btn:hover:not(:disabled)[data-selected='false'][data-feedback='none'] {
+    background-color: var(--surface-2);
+  }
+}

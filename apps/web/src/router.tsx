@@ -97,6 +97,15 @@ const LazyMyExamsPage = lazy(
 const LazyTodayPage = lazy(
   () => import('./features/today-trail/TodayPage'),
 );
+const LazyStudyHubOverviewPage = lazy(
+  () => import('./features/questions-session/StudyHubOverviewPage'),
+);
+const LazyQuestionsFilterPage = lazy(
+  () => import('./features/questions-session/QuestionsFilterPage'),
+);
+const LazyQuestionsZenSessionPage = lazy(
+  () => import('./features/questions-session/QuestionsZenSessionPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -282,6 +291,27 @@ const appContentRoutes = ROUTES_CATALOG.filter(
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
             <LazyTodayPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/estudar') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyStudyHubOverviewPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/estudar/questoes') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyQuestionsFilterPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/estudar/questoes/sessao') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyQuestionsZenSessionPage />
           </Suspense>
         );
       }
