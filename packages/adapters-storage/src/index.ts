@@ -30,6 +30,8 @@ export {
   STORAGE_SCHEMA_VERSION,
   V1_STORE_DEFINITIONS,
   V5_STORE_DEFINITIONS,
+  V6_STORE_DEFINITIONS,
+  V7_STORE_DEFINITIONS,
   assertDomainCollection,
   getStoreDefinitionsForVersion,
   type DomainCollectionName,

@@ -1,4 +1,4 @@
-export const STORAGE_SCHEMA_VERSION = 6;
+export const STORAGE_SCHEMA_VERSION = 7;
 export const DEFAULT_STORAGE_DB_NAME = 'guara_local_db';
 
 export const DOMAIN_COLLECTIONS = [
@@ -17,6 +17,8 @@ export const DOMAIN_COLLECTIONS = [
   'questions',
   'question_assets',
   'study_blocks',
+  'question_attempts',
+  'question_reports',
 ] as const;
 
 export type DomainCollectionName = (typeof DOMAIN_COLLECTIONS)[number];
@@ -24,6 +26,7 @@ export type DomainCollectionName = (typeof DOMAIN_COLLECTIONS)[number];
 export const APPEND_ONLY_COLLECTIONS: ReadonlySet<DomainCollectionName> = new Set([
   'session_logs',
   'xp_events',
+  'question_attempts',
 ]);
 
 export const CANONICAL_KEY_COLLECTIONS: ReadonlySet<DomainCollectionName> = new Set([
@@ -83,6 +86,13 @@ export const V6_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
     'id, accountId, [accountId+examProfileId+plannedDate], [accountId+examProfileId+status], updatedAt',
 };
 
+export const V7_STORE_DEFINITIONS: Readonly<Record<string, string>> = {
+  ...V6_STORE_DEFINITIONS,
+  question_attempts:
+    'id, accountId, &[accountId+idempotencyKey], [accountId+examProfileId+questionId], [accountId+subjectId], createdAt',
+  question_reports: 'id, accountId, [accountId+questionId], [accountId+status], createdAt',
+};
+
 export function assertDomainCollection(collection: string): DomainCollectionName {
   if (!DOMAIN_COLLECTION_SET.has(collection)) {
     throw new Error(`Coleção de armazenamento desconhecida: "${collection}".`);
@@ -111,5 +121,8 @@ export function getStoreDefinitionsForVersion(
   if (version === 5) {
     return V5_STORE_DEFINITIONS;
   }
-  return V6_STORE_DEFINITIONS;
+  if (version === 6) {
+    return V6_STORE_DEFINITIONS;
+  }
+  return V7_STORE_DEFINITIONS;
 }
