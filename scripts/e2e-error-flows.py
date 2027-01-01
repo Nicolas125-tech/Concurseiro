@@ -397,7 +397,7 @@ def run_suite() -> dict[str, Any]:
                 assert_no_forbidden_copy(page, forbidden_patterns, "not_found_root")
                 page.get_by_role("link", name="Ir para Hoje").first.click()
                 page.wait_for_url("**/hoje")
-                page.get_by_role("heading", name="Hoje").wait_for()
+                page.get_by_role("heading", name="Hoje", exact=True).wait_for()
 
                 page.goto(f"{base_url}/config/inexistente", wait_until="networkidle")
                 page.get_by_role("heading", name="Categoria não encontrada").wait_for()
@@ -1108,7 +1108,7 @@ def run_suite() -> dict[str, Any]:
                 # Verifica que navegacao offline continua livre para /hoje
                 page.get_by_role("link", name="Hoje").first.click()
                 page.wait_for_url("**/hoje")
-                page.get_by_role("heading", name="Hoje").wait_for()
+                page.get_by_role("heading", name="Hoje", exact=True).wait_for()
 
                 assert_no_forbidden_copy(page, forbidden_patterns, "c06_error_matrix_end")
                 results["scenarios"]["c06_error_matrix"] = {
@@ -1212,7 +1212,7 @@ def run_suite() -> dict[str, Any]:
 
                 page.get_by_role("button", name="Começar 100% local agora").click()
                 page.wait_for_url("**/hoje")
-                page.get_by_role("heading", name="Hoje").wait_for()
+                page.get_by_role("heading", name="Hoje", exact=True).wait_for()
 
                 snapshot_db = page.evaluate(
                     """() => new Promise((resolve, reject) => {
@@ -1270,7 +1270,7 @@ def run_suite() -> dict[str, Any]:
                     "() => Array.from(document.querySelector('#guara-exam-selector')?.selectedOptions || []).some(o => o.text === 'Tribunais')"
                 )
                 page.reload(wait_until="networkidle")
-                page.get_by_role("heading", name="Hoje").wait_for()
+                page.get_by_role("heading", name="Hoje", exact=True).wait_for()
                 page.wait_for_function(
                     "() => Array.from(document.querySelector('#guara-exam-selector')?.selectedOptions || []).some(o => o.text === 'Tribunais')"
                 )
@@ -3194,6 +3194,325 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": t37_err_ov,
                     }
                     ctx_nic60_err.close()
+
+                    # 22. NIC-61 fluxo feliz (T-18 /hoje + G-06): auto-skip Revisões, retomada após reload, blocos de hoje, lançamento rápido e Fechamento do dia
+                    ctx_nic61 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic61.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Onboarding completo com Tribunais (2h) -> redireciona para /hoje
+                    page.goto(f"{base_url}/inicio-guiado/concurso", wait_until="networkidle")
+                    page.get_by_role("button", name=re.compile("Tribunais", re.IGNORECASE)).click()
+                    page.get_by_role("button", name="Continuar para rotina").click()
+                    page.wait_for_url("**/inicio-guiado/rotina")
+                    page.get_by_role("button", name="2h", exact=True).click()
+                    page.get_by_role("button", name="Continuar para modo de uso").click()
+                    page.wait_for_url("**/inicio-guiado/modo")
+                    page.get_by_role("button", name="Começar 100% local agora").click()
+                    page.wait_for_url("**/hoje")
+
+                    page.get_by_role("heading", name="Hoje", exact=True).wait_for()
+                    page.get_by_test_id("daily-trail-section").wait_for()
+                    assert page.locator('[data-testid="daily-trail-section"] ol li').count() == 4
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    assert "Sem pendências" in page.get_by_test_id("trail-step-reviews").inner_text()
+                    assert page.get_by_test_id("trail-step-micro_lesson").get_attribute("aria-current") == "step"
+
+                    # Gerar plano semanal em /edital/plano e garantir ao menos 1 bloco pendente para hoje (UTC)
+                    page.goto(f"{base_url}/edital/plano", wait_until="networkidle")
+                    page.get_by_role("button", name="Gerar plano").click()
+                    page.get_by_role("dialog", name="Gerar plano semanal").get_by_role("button", name="Confirmar geração").click()
+                    page.get_by_test_id("weekly-plan-days").wait_for(timeout=10000)
+
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const todayUtc = new Date().toISOString().slice(0, 10);
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['app_settings', 'study_blocks'], 'readwrite');
+                            const settingsReq = tx.objectStore('app_settings').getAll();
+                            settingsReq.onsuccess = () => {
+                              const activeRec = settingsReq.result.find((r) => r.key === 'active_exam_profile');
+                              const examId = activeRec ? activeRec.value : null;
+                              if (!examId) { db.close(); resolve(false); return; }
+                              const blocksReq = tx.objectStore('study_blocks').getAll();
+                              blocksReq.onsuccess = () => {
+                                const hasToday = blocksReq.result.some(
+                                  (b) => !b.deletedAt && b.accountId === 'local' && b.examProfileId === examId && b.plannedDate === todayUtc && b.status === 'pending'
+                                );
+                                if (!hasToday) {
+                                  tx.objectStore('study_blocks').put({
+                                    id: 'blk-nic61-today',
+                                    accountId: 'local',
+                                    createdAt: nowIso,
+                                    updatedAt: nowIso,
+                                    deletedAt: null,
+                                    revision: 1,
+                                    examProfileId: examId,
+                                    subjectId: 'subj-nic61',
+                                    title: 'Direito Constitucional: Princípios fundamentais',
+                                    plannedDate: todayUtc,
+                                    plannedMinutes: 45,
+                                    weight: 'high',
+                                    status: 'pending',
+                                    source: 'generated_auto',
+                                    orderIndex: 0,
+                                  });
+                                }
+                              };
+                            };
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    page.locator('[data-testid^="today-block-row-"]').first.wait_for()
+                    assert page.evaluate("document.querySelectorAll('li article, li [data-slot=\"card\"]').length") == 0
+
+                    # Contraste claro/escuro + overflow e geometria mobile (360/320/480/1280)
+                    t18_light_h1 = measure_contrast(page, "h1")
+                    t18_light_hero_h2 = measure_contrast(page, '[data-testid="daily-trail-section"] h2')
+                    assert (t18_light_h1["ratio"] or 0) >= 4.5, t18_light_h1
+                    assert (t18_light_hero_h2["ratio"] or 0) >= 4.5, t18_light_hero_h2
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(120)
+                    t18_dark_h1 = measure_contrast(page, "h1")
+                    t18_dark_hero_h2 = measure_contrast(page, '[data-testid="daily-trail-section"] h2')
+                    assert (t18_dark_h1["ratio"] or 0) >= 4.5, t18_dark_h1
+                    assert (t18_dark_hero_h2["ratio"] or 0) >= 4.5, t18_dark_hero_h2
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    assert_strict_world_copy(page, "t18_happy")
+
+                    t18_mobile_geo: dict[str, dict[str, int]] = {}
+                    for vp_w in (1280, 480, 360, 320):
+                        page.set_viewport_size({"width": vp_w, "height": 800})
+                        page.wait_for_timeout(100)
+                        ov = max(0, page.evaluate("document.documentElement.scrollWidth") - vp_w)
+                        assert ov == 0, f"Overflow {ov}px em /hoje ({vp_w}px)"
+                        geo = page.evaluate(
+                            """() => {
+                              const row = document.querySelector('[data-testid^="today-block-row-"]');
+                              const step = document.querySelector('[data-testid="trail-step-micro_lesson"]');
+                              const rRect = row ? row.getBoundingClientRect() : null;
+                              const sRect = step ? step.getBoundingClientRect() : null;
+                              const tEl = row ? row.querySelector('span') : null;
+                              const tRect = tEl ? tEl.getBoundingClientRect() : null;
+                              return {
+                                rowW: rRect ? Math.round(rRect.width) : 0,
+                                titleW: tRect ? Math.round(tRect.width) : 0,
+                                titleH: tRect ? Math.round(tRect.height) : 0,
+                                stepW: sRect ? Math.round(sRect.width) : 0,
+                              };
+                            }"""
+                        )
+                        assert geo["stepW"] >= 140, (vp_w, geo)
+                        assert geo["titleW"] >= 160 and geo["titleH"] <= 120, (vp_w, geo)
+                        t18_mobile_geo[str(vp_w)] = {**geo, "overflowPx": ov}
+                    page.set_viewport_size({"width": 1280, "height": 800})
+
+                    # Concluir passo 2 e confirmar retomada após reload no passo 3
+                    page.get_by_role("button", name="Concluir etapa").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"trail-step-real_questions\"]')?.getAttribute('aria-current') === 'step'"
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("daily-trail-section").wait_for()
+                    assert page.get_by_test_id("trail-step-real_questions").get_attribute("aria-current") == "step"
+
+                    # Lançamento rápido em G-01 (Ctrl+K -> "30 24 adm") para popular resumo G-06
+                    page.keyboard.press("Control+k")
+                    ql_dlg = page.get_by_role("dialog", name="Ação rápida")
+                    ql_dlg.wait_for()
+                    ql_input = ql_dlg.locator("input").first
+                    ql_input.fill("30 24 adm")
+                    ql_input.press("Enter")
+                    page.get_by_text("Sessão registrada: 24/30 em adm · +240 XP").wait_for()
+                    page.keyboard.press("Escape")
+
+                    # Concluir passo 3 -> avançar para 4. Fechar o dia e abrir G-06 via Continuar agora
+                    page.get_by_role("button", name="Concluir etapa").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"trail-step-close_day\"]')?.getAttribute('aria-current') === 'step'"
+                    )
+                    page.get_by_role("button", name="Continuar agora").click()
+                    closing_dlg = page.get_by_role("dialog", name="Fechamento do dia")
+                    closing_dlg.wait_for()
+                    closing_text = closing_dlg.inner_text()
+                    assert "24/30 (80%)" in closing_text, closing_text
+                    assert "240 XP" in closing_text, closing_text
+                    assert "1 dia" in closing_text, closing_text
+                    assert "NaN" not in closing_text and "Infinity" not in closing_text
+                    celeb_alt = closing_dlg.get_by_role("img").get_attribute("alt") or ""
+                    assert 0 < len(celeb_alt) <= 125, celeb_alt
+                    closing_dlg.get_by_role("button", name="Voltar para Hoje").click()
+                    closing_dlg.wait_for(state="detached", timeout=5000)
+
+                    # Concluir 1 bloco de hoje diretamente em T-18
+                    blocks_before = page.locator('[data-testid^="today-block-row-"]').count()
+                    page.locator('[data-testid^="today-block-row-"]').first.get_by_role("button", name=re.compile(r"^Concluir ")).click()
+                    page.wait_for_function(
+                        f"() => document.querySelectorAll('[data-testid^=\"today-block-row-\"]').length === {blocks_before - 1}"
+                    )
+
+                    results["scenarios"]["nic61_daily_trail_happy"] = {
+                        "status": "PASS",
+                        "autoSkippedReviews": True,
+                        "resumedAfterReload": "real_questions",
+                        "closingSummary": {"accuracy": "24/30 (80%)", "xp": "240 XP", "streak": "1 dia"},
+                        "contrastLightH1": t18_light_h1["ratio"],
+                        "contrastLightHeroH2": t18_light_hero_h2["ratio"],
+                        "contrastDarkH1": t18_dark_h1["ratio"],
+                        "contrastDarkHeroH2": t18_dark_hero_h2["ratio"],
+                        "mobileGeometry": t18_mobile_geo,
+                    }
+                    ctx_nic61.close()
+
+                    # 23. NIC-61 matriz de erros: sem concurso/blocos, JSON corrompido em daily_trail:*, G-06 com 0 sessões e /hoje/inexistente
+                    ctx_nic61_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic61_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Erro 1: /hoje sem concurso ativo -> estado vazio calmo + CTA claro
+                    page.get_by_role("heading", name="Hoje", exact=True).wait_for()
+                    page.get_by_test_id("today-empty-state").wait_for()
+                    assert page.get_by_role("link", name="Configurar concurso").get_attribute("href") == "/inicio-guiado/concurso"
+                    assert_strict_world_copy(page, "t18_empty_state")
+
+                    # Erro 2: injetar concurso ativo + JSON corrompido em daily_trail:*
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const todayUtc = new Date().toISOString().slice(0, 10);
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_profiles', 'app_settings'], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic61-err',
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 1,
+                              name: 'Concurso Teste',
+                              category: 'Geral',
+                              questionFormat: 'a-e',
+                              targetExam: 'Analista',
+                              level: 'superior',
+                              aiGuidelines: '',
+                              radarArea: 'Geral',
+                              radarKeywords: [],
+                              status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic61',
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 1,
+                              key: 'active_exam_profile',
+                              value: 'exam-nic61-err',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-corrupt-trail',
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 1,
+                              key: `daily_trail:exam-nic61-err:${todayUtc}`,
+                              value: '{corrompido',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("daily-trail-section").wait_for()
+                    assert page.get_by_test_id("trail-step-micro_lesson").get_attribute("aria-current") == "step"
+                    assert page.locator('[role="alert"]').count() == 0
+                    page.get_by_test_id("today-blocks-empty").wait_for()
+
+                    # Erro 3: currentStepKey desconhecido em app_settings -> fallback determinístico
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const todayUtc = new Date().toISOString().slice(0, 10);
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('app_settings', 'readwrite');
+                            tx.objectStore('app_settings').put({
+                              id: 'set-corrupt-trail',
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 2,
+                              key: `daily_trail:exam-nic61-err:${todayUtc}`,
+                              value: JSON.stringify({
+                                accountId: 'local',
+                                examProfileId: 'exam-nic61-err',
+                                civilDate: todayUtc,
+                                currentStepKey: 'invalido',
+                                steps: [],
+                              }),
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("daily-trail-section").wait_for()
+                    assert page.get_by_test_id("trail-step-micro_lesson").get_attribute("aria-current") == "step"
+                    assert page.locator('[role="alert"]').count() == 0
+
+                    # Erro 4: G-06 com 0 sessões -> 0 min, 0/0 (0%), 0 XP, 0 dias (sem NaN/Infinity)
+                    page.get_by_role("button", name=re.compile(r"Fechar o dia", re.IGNORECASE)).click()
+                    zero_dlg = page.get_by_role("dialog", name="Fechamento do dia")
+                    zero_dlg.wait_for()
+                    zero_text = zero_dlg.inner_text()
+                    assert "0 min" in zero_text, zero_text
+                    assert "0/0 (0%)" in zero_text, zero_text
+                    assert "0 XP" in zero_text, zero_text
+                    assert "0 dias" in zero_text, zero_text
+                    assert "NaN" not in zero_text and "Infinity" not in zero_text
+                    zero_dlg.get_by_role("button", name="Voltar para Hoje").click()
+                    zero_dlg.wait_for(state="detached", timeout=5000)
+
+                    t18_err_ov = check_world_overflow(page, "t18_error_matrix")
+
+                    # Erro 5: /hoje/inexistente -> fallback limpo com retorno para /hoje
+                    page.goto(f"{base_url}/hoje/inexistente", wait_until="networkidle")
+                    page.get_by_role("heading", name="Página não encontrada").wait_for()
+                    assert_strict_world_copy(page, "hoje_inexistente")
+                    page.get_by_role("link", name="Ir para Hoje").first.click()
+                    page.wait_for_url("**/hoje")
+                    page.get_by_role("heading", name="Hoje", exact=True).wait_for()
+
+                    results["scenarios"]["nic61_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyStateShown": True,
+                        "corruptJsonRecovered": True,
+                        "invalidStepKeyRecovered": True,
+                        "zeroSessionsClosingClean": True,
+                        "unknownRouteFallback": True,
+                        "overflowPx": t18_err_ov,
+                    }
+                    ctx_nic61_err.close()
             finally:
                 browser.close()
     finally:
