@@ -13,6 +13,7 @@ import {
   type ExamProfileRecord,
   type GuaraBackupData,
   type GuaraBackupEnvelope,
+  type MockExamRun,
   type QuestionAttempt,
   type QuestionReport,
   type QuickLogParsed,
@@ -337,21 +338,37 @@ export async function listQuestionReports(
   return storage.list<QuestionReport>('question_reports', { accountId });
 }
 
+export async function listMockExamRuns(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly MockExamRun[]> {
+  return storage.list<MockExamRun>('mock_exam_runs', { accountId });
+}
+
 export async function collectBackupSnapshot(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
   appearance?: AppearancePreferences,
 ): Promise<GuaraBackupData> {
-  const [profile, examProfiles, sessionLogs, xpEvents, studyBlocks, questionAttempts, questionReports] =
-    await Promise.all([
-      getUserProfile(storage, accountId),
-      listExamProfiles(storage, accountId),
-      listSessionLogs(storage, accountId),
-      listXpEvents(storage, accountId),
-      listStudyBlocks(storage, accountId),
-      listQuestionAttempts(storage, accountId),
-      listQuestionReports(storage, accountId),
-    ]);
+  const [
+    profile,
+    examProfiles,
+    sessionLogs,
+    xpEvents,
+    studyBlocks,
+    questionAttempts,
+    questionReports,
+    mockExamRuns,
+  ] = await Promise.all([
+    getUserProfile(storage, accountId),
+    listExamProfiles(storage, accountId),
+    listSessionLogs(storage, accountId),
+    listXpEvents(storage, accountId),
+    listStudyBlocks(storage, accountId),
+    listQuestionAttempts(storage, accountId),
+    listQuestionReports(storage, accountId),
+    listMockExamRuns(storage, accountId),
+  ]);
 
   return {
     profile,
@@ -361,6 +378,7 @@ export async function collectBackupSnapshot(
     ...(studyBlocks.length > 0 ? { studyBlocks } : {}),
     ...(questionAttempts.length > 0 ? { questionAttempts } : {}),
     ...(questionReports.length > 0 ? { questionReports } : {}),
+    ...(mockExamRuns.length > 0 ? { mockExamRuns } : {}),
     ...(appearance ? { appearance } : {}),
   };
 }
@@ -437,6 +455,14 @@ export async function applyBackupImport(
       accountId,
     }));
     await storage.putMany('question_reports', scopedReports);
+  }
+
+  if (preview.newRecords.mockExamRuns.length > 0) {
+    const scopedRuns = preview.newRecords.mockExamRuns.map((run) => ({
+      ...run,
+      accountId,
+    }));
+    await storage.putMany('mock_exam_runs', scopedRuns);
   }
 
   if (preview.envelope.data.appearance && applyAppearanceFn) {

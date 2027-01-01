@@ -1086,4 +1086,102 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
     await v7.close();
     await v7.deleteDatabase();
   });
+
+  it('gera snapshot guara_pre_migration_v8 ao evoluir v7 para v8 preservando tentativas e isolando mock_exam_runs por accountId', async () => {
+    const dbName = `guara_snap_v8_${Date.now()}`;
+    const v7 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 7,
+    });
+    await v7.put('question_attempts', {
+      ...makeSubject('att-v7-keep', 'local'),
+      sessionId: 'sess-v7',
+      examProfileId: 'trf',
+      questionId: 'q-1',
+      selectedOption: 'A',
+      isCorrect: true,
+      struckOptions: [],
+      elapsedMs: 9000,
+      idempotencyKey: 'keep-v7-att-key',
+    });
+    await v7.close();
+
+    const v8 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 8,
+    });
+    const migrations = await v8.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 8)).toBe(true);
+    expect(await v8.getById('question_attempts', 'local', 'att-v7-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(8);
+    expect(snapshotName).toBe('guara_pre_migration_v8');
+    const snapshot = await readPreMigrationSnapshot(8, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(7);
+    expect(snapshot?.toVersion).toBe(8);
+    expect(snapshot?.tables.question_attempts).toHaveLength(1);
+
+    const runLocal = await v8.put('mock_exam_runs', {
+      ...makeSubject('mock-local-1', 'local'),
+      examProfileId: 'trf',
+      format: 'cebraspe',
+      mode: 'real_exam',
+      status: 'in_progress',
+      questionIds: ['q-1'],
+      answers: {},
+      durationMs: 1_800_000,
+      startedAt: BASE_TIME,
+      targetEndAtMs: Date.parse(BASE_TIME) + 1_800_000,
+      idempotencyKey: 'shared-mock-key',
+    });
+    // Mesma chave na mesma conta com id diferente retorna o existente (idempotente)
+    const runLocalDup = await v8.put('mock_exam_runs', {
+      ...makeSubject('mock-local-dup', 'local'),
+      examProfileId: 'trf',
+      format: 'cebraspe',
+      mode: 'real_exam',
+      status: 'in_progress',
+      questionIds: ['q-2'],
+      answers: {},
+      durationMs: 1_800_000,
+      startedAt: BASE_TIME,
+      targetEndAtMs: Date.parse(BASE_TIME) + 1_800_000,
+      idempotencyKey: 'shared-mock-key',
+    });
+    expect(runLocalDup.id).toBe(runLocal.id);
+
+    // Atualização do mesmo registro (mesmo id e conta) persiste progresso normalmente
+    const runLocalUpdated = await v8.put('mock_exam_runs', {
+      ...runLocal,
+      status: 'completed',
+      revision: 2,
+    });
+    expect((runLocalUpdated as { status?: string }).status).toBe('completed');
+
+    // Outra conta pode usar exatamente a mesma idempotencyKey sem colisão (índice composto &[accountId+idempotencyKey])
+    const runAcc2 = await v8.put('mock_exam_runs', {
+      ...makeSubject('mock-acc2-1', 'acc-2'),
+      examProfileId: 'trf',
+      format: 'standard',
+      mode: 'training',
+      status: 'in_progress',
+      questionIds: ['q-9'],
+      answers: {},
+      durationMs: 600_000,
+      startedAt: BASE_TIME,
+      targetEndAtMs: Date.parse(BASE_TIME) + 600_000,
+      idempotencyKey: 'shared-mock-key',
+    });
+    expect(runAcc2.id).not.toBe(runLocal.id);
+    expect(await v8.list('mock_exam_runs', { accountId: 'local' })).toHaveLength(1);
+    expect(await v8.list('mock_exam_runs', { accountId: 'acc-2' })).toHaveLength(1);
+
+    await v8.close();
+    await v8.deleteDatabase();
+  });
 });

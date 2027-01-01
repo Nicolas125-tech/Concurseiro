@@ -199,6 +199,21 @@ export class InMemoryStorageAdapter implements StoragePort {
       }
     }
 
+    if (name === 'mock_exam_runs') {
+      const idemKey = extractIdempotencyKey(record);
+      if (idemKey) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractIdempotencyKey(existing) === idemKey &&
+            existing.id !== record.id
+          ) {
+            return { ...existing } as T;
+          }
+        }
+      }
+    }
+
     if (name === 'app_settings') {
       const settingKey = extractSettingKey(record);
       if (settingKey) {
