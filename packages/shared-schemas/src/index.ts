@@ -29,3 +29,4 @@ export * from './backup.schema';
 export * from './ai-config.schema';
 export * from './syllabus.schema';
 export * from './syllabus-import.schema';
+export * from './question-bank.schema';
