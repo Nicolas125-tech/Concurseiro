@@ -19,6 +19,7 @@ import {
   buildSyllabusParseMessages,
   commitSyllabusImportUseCase,
   computeSyllabusDiff,
+  hasControlCharacters,
   normalizeKey,
   parseSyllabusHeuristically,
   sanitizeUntrustedText,
@@ -50,7 +51,7 @@ describe('syllabus-import: sanitizeUntrustedText and prompt builders', () => {
 
     expect(sanitized.startsWith(UNTRUSTED_SYLLABUS_OPEN_TAG)).toBe(true);
     expect(sanitized.endsWith(UNTRUSTED_SYLLABUS_CLOSE_TAG)).toBe(true);
-    expect(sanitized).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/);
+    expect(hasControlCharacters(sanitized)).toBe(false);
 
     // Só deve existir exatamente uma tag de fechamento (a externa)
     const closeMatches = sanitized.match(/<\/edital_nao_confiavel>/gi) ?? [];
