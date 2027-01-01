@@ -636,6 +636,51 @@ function runStorageContractSuite(
       expect(await storage.list('question_assets', { accountId: 'local' })).toHaveLength(1);
       expect(await storage.list('question_assets', { accountId: 'acc-2' })).toHaveLength(1);
     });
+
+    it('isola study_blocks por accountId e examProfileId com suporte a soft-delete', async () => {
+      const storage = setup();
+      const baseBlock = {
+        createdAt: BASE_TIME,
+        updatedAt: BASE_TIME,
+        deletedAt: null,
+        revision: 1,
+        subjectId: 'subj-1',
+        title: 'Direito Administrativo: Atos',
+        plannedDate: '2026-12-31',
+        plannedMinutes: 60,
+        weight: 'high',
+        status: 'pending',
+        source: 'generated_auto',
+        orderIndex: 0,
+      };
+      await storage.put('study_blocks', {
+        ...baseBlock,
+        id: 'blk-local-trf',
+        accountId: 'local',
+        examProfileId: 'trf',
+      });
+      await storage.put('study_blocks', {
+        ...baseBlock,
+        id: 'blk-local-tse',
+        accountId: 'local',
+        examProfileId: 'tse',
+      });
+      await storage.put('study_blocks', {
+        ...baseBlock,
+        id: 'blk-acc2-trf',
+        accountId: 'acc-2',
+        examProfileId: 'trf',
+      });
+
+      const localRows = await storage.list('study_blocks', { accountId: 'local' });
+      const acc2Rows = await storage.list('study_blocks', { accountId: 'acc-2' });
+      expect(localRows.map((item) => item.id).sort()).toEqual(['blk-local-trf', 'blk-local-tse']);
+      expect(acc2Rows.map((item) => item.id)).toEqual(['blk-acc2-trf']);
+
+      await storage.softDelete('study_blocks', 'local', 'blk-local-tse', LATER_TIME);
+      expect(await storage.getById('study_blocks', 'local', 'blk-local-tse')).toBeNull();
+      expect(await storage.list('study_blocks', { accountId: 'local' })).toHaveLength(1);
+    });
   });
 }
 
@@ -887,5 +932,65 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
     await v5.close();
     await v5.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v6 ao evoluir v5 para v6 preservando pacotes e criando study_blocks', async () => {
+    const dbName = `guara_snap_v6_${Date.now()}`;
+    const v5 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 5,
+    });
+    await v5.put('exam_packages', {
+      ...makeSubject('pkg-v5-keep', 'local'),
+      title: 'TRF-3 2025',
+      board: 'FGV',
+      year: 2025,
+      agency: 'TRF-3',
+      role: 'Analista',
+      level: 'superior',
+      format: 'multiple_choice_4',
+      source: 'pdf_import',
+      enabled: true,
+      isRemovable: true,
+      questionCount: 0,
+    });
+    await v5.close();
+
+    const v6 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 6,
+    });
+    const migrations = await v6.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 6)).toBe(true);
+    expect(await v6.getById('exam_packages', 'local', 'pkg-v5-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(6);
+    expect(snapshotName).toBe('guara_pre_migration_v6');
+    const snapshot = await readPreMigrationSnapshot(6, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(5);
+    expect(snapshot?.toVersion).toBe(6);
+    expect(snapshot?.tables.exam_packages).toHaveLength(1);
+
+    await v6.put('study_blocks', {
+      ...makeSubject('blk-v6-1', 'local'),
+      examProfileId: 'trf',
+      subjectId: 'subj-1',
+      title: 'Direito Administrativo: Atos',
+      plannedDate: '2026-12-31',
+      plannedMinutes: 60,
+      weight: 'high',
+      status: 'pending',
+      source: 'generated_auto',
+      orderIndex: 0,
+    });
+    expect(await v6.list('study_blocks', { accountId: 'local' })).toHaveLength(1);
+
+    await v6.close();
+    await v6.deleteDatabase();
   });
 });
