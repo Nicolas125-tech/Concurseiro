@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, BookOpen, Pause, Play } from 'lucide-react';
+import { ArrowLeft, BookOpen, LayoutGrid, Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   EXPRESS_REVIEW_ONE_MINUTE_MS,
@@ -152,6 +152,11 @@ export function ZenBar({ pathname }: ZenBarProps) {
   const countdownLabel = useZenSessionStore((state) => state.countdownLabel);
   const onToggleCountdown = useZenSessionStore((state) => state.onToggleCountdown);
   const onCountdownExpire = useZenSessionStore((state) => state.onCountdownExpire);
+  const hidePauseButton = useZenSessionStore((state) => state.hidePauseButton);
+  const pacingAlertLabel = useZenSessionStore((state) => state.pacingAlertLabel);
+  const hasMapControl = useZenSessionStore((state) => state.hasMapControl);
+  const mapLabel = useZenSessionStore((state) => state.mapLabel);
+  const onOpenMap = useZenSessionStore((state) => state.onOpenMap);
   const exitGuardActive = useZenSessionStore((state) => state.exitGuardActive);
   const onRequestExit = useZenSessionStore((state) => state.onRequestExit);
 
@@ -168,6 +173,7 @@ export function ZenBar({ pathname }: ZenBarProps) {
   }, [effectiveRunning, setActiveTimerRunning]);
 
   const isCountdownFinished = countdown !== null && countdown.status === 'finished';
+  const showPauseButton = !isCountdownFinished && !hidePauseButton;
 
   return (
     <header className="guara-zen-bar flex items-center gap-3 border-b border-border bg-card px-3 sm:gap-4 sm:px-4">
@@ -201,6 +207,28 @@ export function ZenBar({ pathname }: ZenBarProps) {
       </div>
 
       <div className="flex shrink-0 items-center gap-2">
+        {pacingAlertLabel ? (
+          <span
+            data-testid="mock-pacing-alert"
+            className="hidden items-center rounded-full border border-warning-border bg-warning-soft px-2.5 py-0.5 text-xs font-semibold text-warning sm:inline-flex"
+          >
+            {pacingAlertLabel}
+          </span>
+        ) : null}
+
+        {hasMapControl && onOpenMap ? (
+          <button
+            type="button"
+            data-testid="zen-map-toggle"
+            aria-label={mapLabel ? `Abrir mapa de questões (${mapLabel})` : 'Abrir mapa de questões'}
+            onClick={onOpenMap}
+            className="guara-pressable inline-flex min-h-9 items-center gap-1.5 rounded-md border border-border bg-secondary px-2.5 text-xs font-semibold text-foreground cursor-pointer hover:bg-muted"
+          >
+            <LayoutGrid className="size-4" aria-hidden="true" />
+            <span className="hidden sm:inline">{mapLabel ?? 'Mapa'}</span>
+          </button>
+        ) : null}
+
         {hasMaterialControl ? (
           <button
             type="button"
@@ -221,7 +249,7 @@ export function ZenBar({ pathname }: ZenBarProps) {
           <ZenClock running={running} />
         )}
 
-        {!isCountdownFinished ? (
+        {showPauseButton ? (
           <button
             type="button"
             aria-label={effectiveRunning ? 'Pausar cronômetro' : 'Retomar cronômetro'}

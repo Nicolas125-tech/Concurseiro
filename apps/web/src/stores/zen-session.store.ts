@@ -6,6 +6,8 @@ interface ZenCountdownConfig {
   readonly countdownLabel: string | null;
   readonly onToggleCountdown: (() => void) | null;
   readonly onCountdownExpire: (() => void) | null;
+  readonly hidePauseButton?: boolean;
+  readonly pacingAlertLabel?: string | null;
   readonly exitGuardActive: boolean;
   readonly onRequestExit: (() => void) | null;
 }
@@ -14,11 +16,19 @@ interface ZenSessionUiState extends ZenCountdownConfig {
   readonly progressRatio: number | null;
   readonly hasMaterialControl: boolean;
   readonly materialOpen: boolean;
+  readonly hasMapControl: boolean;
+  readonly mapLabel: string | null;
+  readonly onOpenMap: (() => void) | null;
   configureZenSession: (config: {
     readonly hasMaterialControl: boolean;
     readonly progressRatio: number | null;
   }) => void;
   setCountdownConfig: (config: ZenCountdownConfig) => void;
+  setMapConfig: (config: {
+    readonly hasMapControl: boolean;
+    readonly mapLabel: string | null;
+    readonly onOpenMap: (() => void) | null;
+  }) => void;
   setProgressRatio: (ratio: number | null) => void;
   setMaterialOpen: (open: boolean) => void;
   toggleMaterial: () => void;
@@ -37,6 +47,8 @@ const EMPTY_COUNTDOWN_CONFIG: ZenCountdownConfig = {
   countdownLabel: null,
   onToggleCountdown: null,
   onCountdownExpire: null,
+  hidePauseButton: false,
+  pacingAlertLabel: null,
   exitGuardActive: false,
   onRequestExit: null,
 };
@@ -45,6 +57,9 @@ export const useZenSessionStore = create<ZenSessionUiState>((set) => ({
   progressRatio: null,
   hasMaterialControl: false,
   materialOpen: false,
+  hasMapControl: false,
+  mapLabel: null,
+  onOpenMap: null,
   ...EMPTY_COUNTDOWN_CONFIG,
 
   configureZenSession: ({ hasMaterialControl, progressRatio }) =>
@@ -54,6 +69,8 @@ export const useZenSessionStore = create<ZenSessionUiState>((set) => ({
     }),
 
   setCountdownConfig: (config) => set(config),
+
+  setMapConfig: (config) => set(config),
 
   setProgressRatio: (ratio) => set({ progressRatio: clampRatio(ratio) }),
 
@@ -66,6 +83,9 @@ export const useZenSessionStore = create<ZenSessionUiState>((set) => ({
       progressRatio: null,
       hasMaterialControl: false,
       materialOpen: false,
+      hasMapControl: false,
+      mapLabel: null,
+      onOpenMap: null,
       ...EMPTY_COUNTDOWN_CONFIG,
     }),
 }));

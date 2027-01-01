@@ -106,6 +106,15 @@ const LazyQuestionsFilterPage = lazy(
 const LazyQuestionsZenSessionPage = lazy(
   () => import('./features/questions-session/QuestionsZenSessionPage'),
 );
+const LazyMockExamConfigPage = lazy(
+  () => import('./features/mock-exam/MockExamConfigPage'),
+);
+const LazyMockExamZenPage = lazy(
+  () => import('./features/mock-exam/MockExamZenPage'),
+);
+const LazyMockExamReportPage = lazy(
+  () => import('./features/mock-exam/MockExamReportPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -280,6 +289,8 @@ const appLayoutRoute = createRoute({
 const appContentRoutes = ROUTES_CATALOG.filter(
   (route) =>
     route.path !== '/acesso' &&
+    route.path !== '/estudar/simulado/prova' &&
+    route.path !== '/estudar/simulado/boletim' &&
     !STANDALONE_PATHS.has(route.path) &&
     !route.path.startsWith('/config/'),
 ).map((route) =>
@@ -312,6 +323,13 @@ const appContentRoutes = ROUTES_CATALOG.filter(
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
             <LazyQuestionsZenSessionPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/estudar/simulado') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyMockExamConfigPage />
           </Suspense>
         );
       }
@@ -390,6 +408,36 @@ const appContentRoutes = ROUTES_CATALOG.filter(
   }),
 );
 
+const mockExamZenRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/estudar/simulado/prova',
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.id === 'string' && search.id.trim().length > 0
+      ? { id: search.id.trim() }
+      : {}),
+  }),
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyMockExamZenPage />
+    </Suspense>
+  ),
+});
+
+const mockExamReportRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/estudar/simulado/boletim',
+  validateSearch: (search: Record<string, unknown>) => ({
+    ...(typeof search.id === 'string' && search.id.trim().length > 0
+      ? { id: search.id.trim() }
+      : {}),
+  }),
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyMockExamReportPage />
+    </Suspense>
+  ),
+});
+
 const zenAliasRoutes = ZEN_ALIAS_REDIRECTS.map((alias) =>
   createRoute({
     getParentRoute: () => appLayoutRoute,
@@ -451,6 +499,8 @@ const routeTree = rootRoute.addChildren([
   ...standaloneRoutes,
   appLayoutRoute.addChildren([
     ...appContentRoutes,
+    mockExamZenRoute,
+    mockExamReportRoute,
     ...zenAliasRoutes,
     settingsRoute.addChildren([settingsIndexRoute, ...settingsCategoryRoutes]),
   ]),
