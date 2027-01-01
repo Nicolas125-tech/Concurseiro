@@ -76,6 +76,12 @@ const LazyTopicDetailPage = lazy(
 const LazyImportSyllabusPage = lazy(
   () => import('./features/syllabus-import/ImportSyllabusPage'),
 );
+const LazyExamBankPage = lazy(
+  () => import('./features/question-bank/ExamBankPage'),
+);
+const LazyImportExamPdfPage = lazy(
+  () => import('./features/question-bank/ImportExamPdfPage'),
+);
 const LazyRadarPlaceholderPage = lazy(
   () => import('./features/world/RadarPlaceholderPage'),
 );
@@ -291,6 +297,20 @@ const appContentRoutes = ROUTES_CATALOG.filter(
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
             <LazyImportSyllabusPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/edital/provas') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyExamBankPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/edital/provas/importar-pdf') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyImportExamPdfPage />
           </Suspense>
         );
       }

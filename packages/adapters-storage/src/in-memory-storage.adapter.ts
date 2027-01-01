@@ -14,7 +14,9 @@ import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
   extractCanonicalKey,
+  extractContentHash,
   extractIdempotencyKey,
+  extractObjectKey,
   extractSettingKey,
   extractTaskKey,
 } from './migrations';
@@ -144,6 +146,38 @@ export class InMemoryStorageAdapter implements StoragePort {
             const merged = { ...record, id: existing.id };
             table.set(existing.id, merged);
             return { ...merged };
+          }
+        }
+      }
+    }
+
+    if (name === 'questions') {
+      const contentHash = extractContentHash(record);
+      if (contentHash) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractContentHash(existing) === contentHash
+          ) {
+            const merged = { ...record, id: existing.id };
+            table.set(existing.id, merged);
+            return { ...merged } as T;
+          }
+        }
+      }
+    }
+
+    if (name === 'question_assets') {
+      const objectKey = extractObjectKey(record);
+      if (objectKey) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractObjectKey(existing) === objectKey
+          ) {
+            const merged = { ...record, id: existing.id };
+            table.set(existing.id, merged);
+            return { ...merged } as T;
           }
         }
       }

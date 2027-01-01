@@ -167,6 +167,22 @@ export function extractCanonicalKey(record: EntityRecord): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+export function extractContentHash(record: EntityRecord): string | null {
+  if (!('contentHash' in record)) {
+    return null;
+  }
+  const value = record.contentHash;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+export function extractObjectKey(record: EntityRecord): string | null {
+  if (!('objectKey' in record)) {
+    return null;
+  }
+  const value = record.objectKey;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
 const PROVIDER_SECRET_FIELD_REGEX =
   /^(api[_-]?key|secret|token|password|senha|authorization|bearer|credential|private[_-]?key)$/i;
 

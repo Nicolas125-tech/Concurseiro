@@ -15,7 +15,9 @@ import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
   extractCanonicalKey,
+  extractContentHash,
   extractIdempotencyKey,
+  extractObjectKey,
   extractSettingKey,
   extractTaskKey,
   writePreMigrationSnapshot,
@@ -290,6 +292,36 @@ export class DexieIndexedDbAdapter implements StoragePort {
           .first();
         if (existingRoute) {
           const merged = { ...record, id: existingRoute.id };
+          await table.put(merged);
+          return { ...merged };
+        }
+      }
+    }
+
+    if (name === 'questions') {
+      const contentHash = extractContentHash(record);
+      if (contentHash && table.schema.idxByName['[accountId+contentHash]']) {
+        const existingByHash = await table
+          .where('[accountId+contentHash]')
+          .equals([record.accountId, contentHash])
+          .first();
+        if (existingByHash) {
+          const merged = { ...record, id: existingByHash.id };
+          await table.put(merged);
+          return { ...merged };
+        }
+      }
+    }
+
+    if (name === 'question_assets') {
+      const objectKey = extractObjectKey(record);
+      if (objectKey && table.schema.idxByName['[accountId+objectKey]']) {
+        const existingByObjectKey = await table
+          .where('[accountId+objectKey]')
+          .equals([record.accountId, objectKey])
+          .first();
+        if (existingByObjectKey) {
+          const merged = { ...record, id: existingByObjectKey.id };
           await table.put(merged);
           return { ...merged };
         }

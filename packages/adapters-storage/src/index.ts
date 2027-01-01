@@ -4,6 +4,17 @@ export {
 } from './dexie-storage.adapter';
 export { InMemoryStorageAdapter } from './in-memory-storage.adapter';
 export {
+  IndexedDbBlobAdapter,
+  type IndexedDbBlobAdapterOptions,
+} from './indexeddb-blob.adapter';
+export { InMemoryBlobAdapter } from './in-memory-blob.adapter';
+export {
+  BLOB_IMAGE_MAX_BYTES,
+  BLOB_OBJECT_KEY_REGEX,
+  BLOB_STORE_NAME,
+  DEFAULT_BLOB_DB_NAME,
+} from './blob-validation';
+export {
   computeSchemaChecksum,
   createMigrationRecord,
   getPreMigrationSnapshotName,
@@ -18,6 +29,7 @@ export {
   DOMAIN_COLLECTIONS,
   STORAGE_SCHEMA_VERSION,
   V1_STORE_DEFINITIONS,
+  V5_STORE_DEFINITIONS,
   assertDomainCollection,
   getStoreDefinitionsForVersion,
   type DomainCollectionName,
