@@ -2,3 +2,8 @@ export * from './daily-trail.types';
 export * from './daily-trail.ports';
 export * from './daily-trail-engine';
 export * from './daily-trail.use-cases';
+export * from './question-session.types';
+export * from './question-selection';
+export * from './record-attempt.use-case';
+export * from './report-question.use-case';
+export * from './explain-more.use-case';
