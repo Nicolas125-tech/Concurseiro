@@ -20,3 +20,4 @@ export * from './syllabus-import/index';
 export * from './question-bank/index';
 export * from './world/index';
 export * from './study-plan/index';
+export * from './study-engine/index';
