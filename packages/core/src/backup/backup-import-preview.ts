@@ -6,6 +6,10 @@ import type {
   UserProfileLocal,
 } from '../settings/local-settings.types';
 import {
+  isValidErrorEntryRecord,
+  type ErrorEntry,
+} from '../error-notebook/error-notebook.types';
+import {
   isValidMockExamFormat,
   isValidMockExamMode,
   isValidMockExamStatus,
@@ -38,6 +42,7 @@ const ALLOWED_DATA_KEYS = new Set([
   'questionAttempts',
   'questionReports',
   'mockExamRuns',
+  'errorEntries',
   'appearance',
 ]);
 
@@ -50,6 +55,7 @@ export interface ExistingLocalSnapshot {
   readonly questionAttempts?: readonly QuestionAttempt[];
   readonly questionReports?: readonly QuestionReport[];
   readonly mockExamRuns?: readonly MockExamRun[];
+  readonly errorEntries?: readonly ErrorEntry[];
 }
 
 export interface BackupImportCollectionDiff {
@@ -73,6 +79,7 @@ export interface BackupImportPreview {
   readonly questionAttempts: BackupImportCollectionDiff;
   readonly questionReports: BackupImportCollectionDiff;
   readonly mockExamRuns: BackupImportCollectionDiff;
+  readonly errorEntries: BackupImportCollectionDiff;
   readonly totals: BackupImportCollectionDiff;
   readonly newRecords: {
     readonly examProfiles: readonly ExamProfileRecord[];
@@ -82,6 +89,7 @@ export interface BackupImportPreview {
     readonly questionAttempts: readonly QuestionAttempt[];
     readonly questionReports: readonly QuestionReport[];
     readonly mockExamRuns: readonly MockExamRun[];
+    readonly errorEntries: readonly ErrorEntry[];
   };
 }
 
@@ -263,6 +271,14 @@ export async function computeBackupImportPreview(
       item.durationMs > 0,
   );
 
+  const errorEntriesResult = diffByKeys(
+    envelope.data.errorEntries ?? [],
+    new Set((existing.errorEntries ?? []).map((item) => item.id)),
+    new Set((existing.errorEntries ?? []).map((item) => item.idempotencyKey)),
+    (item) => item.idempotencyKey,
+    (item) => isValidErrorEntryRecord(item),
+  );
+
   const profileAction: 'create' | 'update' | 'skip' = envelope.data.profile
     ? existing.profile
       ? 'update'
@@ -282,6 +298,7 @@ export async function computeBackupImportPreview(
     questionAttempts: attemptsResult.diff,
     questionReports: reportsResult.diff,
     mockExamRuns: mockExamsResult.diff,
+    errorEntries: errorEntriesResult.diff,
     totals: {
       newItems:
         examResult.diff.newItems +
@@ -290,7 +307,8 @@ export async function computeBackupImportPreview(
         studyBlocksResult.diff.newItems +
         attemptsResult.diff.newItems +
         reportsResult.diff.newItems +
-        mockExamsResult.diff.newItems,
+        mockExamsResult.diff.newItems +
+        errorEntriesResult.diff.newItems,
       duplicateItems:
         examResult.diff.duplicateItems +
         sessionResult.diff.duplicateItems +
@@ -298,7 +316,8 @@ export async function computeBackupImportPreview(
         studyBlocksResult.diff.duplicateItems +
         attemptsResult.diff.duplicateItems +
         reportsResult.diff.duplicateItems +
-        mockExamsResult.diff.duplicateItems,
+        mockExamsResult.diff.duplicateItems +
+        errorEntriesResult.diff.duplicateItems,
       invalidItems:
         examResult.diff.invalidItems +
         sessionResult.diff.invalidItems +
@@ -306,7 +325,8 @@ export async function computeBackupImportPreview(
         studyBlocksResult.diff.invalidItems +
         attemptsResult.diff.invalidItems +
         reportsResult.diff.invalidItems +
-        mockExamsResult.diff.invalidItems,
+        mockExamsResult.diff.invalidItems +
+        errorEntriesResult.diff.invalidItems,
     },
     newRecords: {
       examProfiles: examResult.fresh,
@@ -316,6 +336,7 @@ export async function computeBackupImportPreview(
       questionAttempts: attemptsResult.fresh,
       questionReports: reportsResult.fresh,
       mockExamRuns: mockExamsResult.fresh,
+      errorEntries: errorEntriesResult.fresh,
     },
   };
 }

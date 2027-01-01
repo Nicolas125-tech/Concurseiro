@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 80, snapshot_db["version"]
+                assert snapshot_db["version"] == 90, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 80, nic58_db_counts
+                assert nic58_db_counts["version"] == 90, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 80, nic60_db_ver
+                    assert nic60_db_ver["version"] == 90, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3570,7 +3570,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic62_db_ver == {
-                        "version": 80,
+                        "version": 90,
                         "hasAttempts": True,
                         "hasReports": True,
                     }, nic62_db_ver
@@ -4591,7 +4591,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic64_db_info == {"version": 80, "hasMockRuns": True}, nic64_db_info
+                    assert nic64_db_info == {"version": 90, "hasMockRuns": True}, nic64_db_info
 
                     # Flow A: Cebraspe + Prova real em T-25 -> T-26 -> T-27
                     page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
@@ -4650,7 +4650,7 @@ def run_suite() -> dict[str, Any]:
                     assert "Anuladas não penalizam a nota líquida." in report_text
                     assert "NaN" not in report_text and "Infinity" not in report_text
                     page.get_by_role("button", name="Enviar erradas ao Caderno de Erros").click()
-                    page.get_by_text("1 questão errada separada para o Caderno de Erros.").wait_for()
+                    page.get_by_text("1 questão errada enviada ao Caderno de Erros.").wait_for()
                     t27_ov = check_nic64_overflow(page, "nic64_t27")
                     assert_strict_world_copy(page, "nic64_t27")
 
@@ -4867,6 +4867,328 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic64,
                     }
                     ctx_nic64_err.close()
+
+                    # 30. NIC-65 fluxo feliz: Dexie v9, T-32 cadastro manual + 5 motivos + #err-filter-reason + reforço >=3 + conversão 1 clique + T-29 fila + T-30 Zen 1 timer e 3 acertos seguidos saindo da fila 1/3/7d + inbox T-27
+                    ctx_nic65 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic65.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    nic65_db_info = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const ver = db.version;
+                            const hasErrorEntries = db.objectStoreNames.contains('error_entries');
+                            const tx = db.transaction([
+                              'exam_profiles', 'app_settings', 'subjects', 'topics', 'exam_packages', 'questions'
+                            ], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-nic65', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'TRF-3 Erros', category: 'Tribunais',
+                              questionFormat: 'a-d', targetExam: 'Analista', level: 'superior',
+                              aiGuidelines: '', radarArea: 'Tribunais', radarKeywords: [], status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-nic65', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'active_exam_profile', value: 'exam-nic65',
+                            });
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic65-adm', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'dir-adm-nic65',
+                              name: 'Direito Administrativo',
+                            });
+                            tx.objectStore('topics').put({
+                              id: 'top-nic65-atos', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, subjectId: 'subj-nic65-adm',
+                              canonicalKey: 'dir-adm-nic65:atos', name: 'Atos Administrativos',
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic65', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, title: 'TRF 2025', board: 'FGV', year: 2025,
+                              agency: 'TRF-3', role: 'Analista', level: 'superior', format: 'multiple_choice_4',
+                              source: 'pdf_import', enabled: true, isRemovable: true, questionCount: 1,
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-nic65-inbox', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-nic65', questionNumber: 1,
+                              statement: 'Questão importada da caixa de simulados sobre revogação.',
+                              alternatives: [{ letter: 'A', text: 'Ex nunc' }, { letter: 'B', text: 'Ex tunc' }],
+                              officialAnswer: 'A', answerStatus: 'valid', board: 'FGV', year: 2025,
+                              agency: 'TRF-3', role: 'Analista', subjectId: 'subj-nic65-adm',
+                              topicId: 'top-nic65-atos', assetIds: [], contentHash: '1'.padStart(64, '9'),
+                              origin: 'real_exam',
+                            });
+                            // Caixa pendente simulando handoff de T-27 para validar consumo automático idempotente
+                            tx.objectStore('app_settings').put({
+                              id: 'set-inbox-nic65', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'error_notebook_inbox:exam-nic65',
+                              value: JSON.stringify([{ questionId: 'q-nic65-inbox', mockExamRunId: 'run-legacy-1' }]),
+                            });
+                            tx.oncomplete = () => { db.close(); resolve({ version: ver, hasErrorEntries }); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    assert nic65_db_info == {"version": 90, "hasErrorEntries": True}, nic65_db_info
+
+                    page.goto(f"{base_url}/revisar/erros", wait_until="networkidle")
+                    page.get_by_text("Questão importada da caixa de simulados sobre revogação.").wait_for()
+                    assert page.locator(".guara-tactile-primary").count() == 1
+                    assert page.evaluate("document.querySelectorAll('li article, li [data-slot=\"card\"]').length") == 0
+                    t32_light_h1 = measure_contrast(page, "h1")
+                    assert (t32_light_h1["ratio"] or 0) >= 4.5, t32_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(100)
+                    t32_dark_h1 = measure_contrast(page, "h1")
+                    assert (t32_dark_h1["ratio"] or 0) >= 4.5, t32_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    t32_ov = check_nic64_overflow(page, "nic65_t32")
+                    assert_strict_world_copy(page, "nic65_t32")
+
+                    # Validar <label> associado a #err-filter-reason e exatamente 6 opções (Todos + 5 motivos)
+                    reason_meta = page.evaluate(
+                        """() => {
+                          const el = document.getElementById('err-filter-reason');
+                          const lbl = document.querySelector('label[for="err-filter-reason"]');
+                          return {
+                            hasLabel: Boolean(lbl),
+                            optionCount: el ? el.options.length : 0,
+                          };
+                        }"""
+                    )
+                    assert reason_meta == {"hasLabel": True, "optionCount": 6}, reason_meta
+
+                    # Cadastrar 2 erros manuais para somar 3 no mesmo tópico (dispara banner de reforço)
+                    for idx, (summary_txt, reason_lbl) in enumerate([
+                        ("Confundi efeitos de anulação administrativa.", "Lacuna teórica"),
+                        ("Li apressadamente o enunciado sobre competência.", "Pegadinha da banca"),
+                    ]):
+                        page.get_by_role("button", name="Registrar erro").click()
+                        dlg = page.get_by_role("dialog", name="Registrar erro")
+                        dlg.wait_for()
+                        dlg.get_by_label("Resumo da questão ou erro").fill(summary_txt)
+                        dlg.get_by_label(reason_lbl).click()
+                        if idx == 1:
+                            dlg.get_by_label("Resposta esperada (opcional)").fill("Competência é irrenunciável.")
+                        dlg.get_by_role("button", name="Salvar erro").click()
+                        dlg.wait_for(state="detached", timeout=5000)
+
+                    # Banner de reforço (>= 3 erros nos últimos 14d) com link /estudar/aprender?topicId=...
+                    banner = page.get_by_test_id("reinforcement-banner")
+                    banner.wait_for()
+                    reinforce_href = banner.get_by_role("link", name="Reforçar no Aprender").get_attribute("href")
+                    assert reinforce_href and "/estudar/aprender?topicId=top-nic65-atos" in reinforce_href, reinforce_href
+
+                    # Filtrar por #err-filter-reason e recarregar para validar persistência
+                    page.locator("#err-filter-reason").select_option("exam_trap")
+                    page.get_by_text("Li apressadamente o enunciado sobre competência.").wait_for()
+                    assert page.get_by_text("Confundi efeitos de anulação administrativa.").count() == 0
+                    page.get_by_role("button", name="Converter em flashcard").click()
+                    page.get_by_text("A conversão automática para flashcards ainda não está ativa").wait_for()
+                    page.reload(wait_until="networkidle")
+                    page.get_by_text("Li apressadamente o enunciado sobre competência.").wait_for()
+
+                    # T-29 & T-30: colocar o erro como vencido hoje e executar 3 acertos seguidos até sair da fila 1/3/7d
+                    def force_error_due_today():
+                        page.evaluate(
+                            """() => new Promise((resolve, reject) => {
+                              const today = new Date().toISOString().slice(0, 10);
+                              const req = indexedDB.open('guara_local_db');
+                              req.onsuccess = () => {
+                                const db = req.result;
+                                const tx = db.transaction('error_entries', 'readwrite');
+                                const all = tx.objectStore('error_entries').getAll();
+                                all.onsuccess = () => {
+                                  for (const rec of all.result) {
+                                    if (rec.status === 'active' && rec.promptSummary.includes('competência')) {
+                                      tx.objectStore('error_entries').put({ ...rec, nextReviewDate: today });
+                                    }
+                                  }
+                                };
+                                tx.oncomplete = () => { db.close(); resolve(true); };
+                                tx.onerror = () => { db.close(); reject(tx.error); };
+                              };
+                              req.onerror = () => reject(req.error);
+                            })"""
+                        )
+
+                    force_error_due_today()
+
+                    # Confirmar DueReviewsSummaryPort refletindo 1 item vencido em Hoje (T-18)
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    page.get_by_text("1 item vencido para começar").wait_for()
+
+                    # Abrir T-29 (/revisar)
+                    page.goto(f"{base_url}/revisar", wait_until="networkidle")
+                    page.get_by_text("1 erro no ciclo 1/3/7d").wait_for()
+                    t29_ov = check_nic64_overflow(page, "nic65_t29")
+                    assert_strict_world_copy(page, "nic65_t29")
+
+                    # Executar 3 acertos seguidos em T-30 (Zen mode, 1 único timer)
+                    for step_hit in (1, 2, 3):
+                        if step_hit > 1:
+                            force_error_due_today()
+                        page.goto(f"{base_url}/revisar/sessao", wait_until="networkidle")
+                        page.get_by_text("Li apressadamente o enunciado sobre competência.").wait_for()
+                        assert page.locator("aside.guara-sidebar").count() == 0
+                        assert page.locator('[data-testid="zen-timer"]').count() == 1
+                        assert page.get_by_test_id("zen-timer").get_attribute("aria-live") == "off"
+                        if step_hit == 1:
+                            t30_ov = check_nic64_overflow(page, "nic65_t30")
+                            assert_strict_world_copy(page, "nic65_t30")
+                        page.get_by_role("button", name="Mostrar resposta").click()
+                        if step_hit == 1:
+                            # §7.5 Espaço dentro de campo de anotação não avança fila nem vira cartão
+                            note_el = page.locator("#guided-review-note")
+                            note_el.fill("revisar")
+                            note_el.press("Space")
+                            assert page.get_by_text("Li apressadamente o enunciado sobre competência.").is_visible()
+                        page.get_by_role("button", name="Acertei").click()
+                        page.get_by_test_id("guided-review-summary").wait_for()
+
+                    # Verificar no IndexedDB que o item graduou (status === 'graduated') e saiu da fila
+                    grad_check = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('error_entries', 'readonly');
+                            const all = tx.objectStore('error_entries').getAll();
+                            all.onsuccess = () => {
+                              const found = all.result.find(r => r.promptSummary.includes('competência'));
+                              db.close();
+                              resolve(found ? { status: found.status, hits: found.consecutiveHits } : null);
+                            };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert grad_check == {"status": "graduated", "hits": 3}, grad_check
+
+                    results["scenarios"]["nic65_error_notebook_happy"] = {
+                        "status": "PASS",
+                        "dbInfo": nic65_db_info,
+                        "inboxConsumed": True,
+                        "reasonFilterMeta": reason_meta,
+                        "reinforcementLink": reinforce_href,
+                        "graduatedAfterThreeHits": grad_check,
+                        "t32ContrastLightH1": t32_light_h1["ratio"],
+                        "t32ContrastDarkH1": t32_dark_h1["ratio"],
+                        "overflowPx": {"t29": t29_ov, "t30": t30_ov, "t32": t32_ov},
+                    }
+                    ctx_nic65.close()
+
+                    # 31. NIC-65 matriz de erros (§7: vazios, role=alert único preservando texto, registro corrompido, reload em T-30, rotas/IDs inválidos, espaço em busca)
+                    ctx_nic65_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic65_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # 7.1 Estados vazios calmos em T-29, T-30, T-32
+                    for path_empty in ("/revisar", "/revisar/sessao", "/revisar/erros"):
+                        page.goto(f"{base_url}{path_empty}", wait_until="networkidle")
+                        assert page.locator('img[alt]').count() >= 1, path_empty
+                        assert "NaN" not in page.inner_text("main"), path_empty
+                        assert_strict_world_copy(page, f"nic65_empty_{path_empty}")
+
+                    # 7.2 Entrada inválida no ErrorEntryDialog (role=alert único, preservando texto)
+                    page.get_by_role("button", name="Registrar erro").click()
+                    err_dlg = page.get_by_role("dialog", name="Registrar erro")
+                    err_dlg.wait_for()
+                    summary_box = err_dlg.get_by_label("Resumo da questão ou erro")
+                    summary_box.fill("Texto digitado que deve permanecer intacto.")
+                    err_dlg.get_by_role("button", name="Salvar erro").click()
+                    assert err_dlg.locator('[role="alert"]').count() == 1
+                    assert summary_box.input_value() == "Texto digitado que deve permanecer intacto."
+                    summary_box.fill("x" * 301)
+                    err_dlg.get_by_role("button", name="Salvar erro").click()
+                    assert err_dlg.locator('[role="alert"]').count() == 1
+                    assert len(summary_box.input_value()) == 301
+                    err_dlg.get_by_role("button", name="Cancelar").click()
+
+                    # 7.3 Registro corrompido + 2 erros vencidos para testar reload mid-session em T-30
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const today = nowIso.slice(0, 10);
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['subjects', 'topics', 'error_entries'], 'readwrite');
+                            tx.objectStore('subjects').put({
+                              id: 's-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 's-err', name: 'Português',
+                            });
+                            tx.objectStore('topics').put({
+                              id: 't-err', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, subjectId: 's-err', canonicalKey: 's-err:t', name: 'Crase',
+                            });
+                            tx.objectStore('error_entries').put({
+                              id: 'corrupt-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, subjectId: 's-err', topicId: 't-err',
+                              promptSummary: 'a', reason: 'motivo_ruim', status: 'active',
+                              cadenceStep: 9, consecutiveHits: -2, nextReviewDate: 'invalida',
+                              idempotencyKey: 'corrupt:e2e',
+                            });
+                            ['Item pendente A', 'Item pendente B'].forEach((label, idx) => {
+                              tx.objectStore('error_entries').put({
+                                id: `err-e2e-${idx + 1}`, accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                deletedAt: null, revision: 1, subjectId: 's-err', topicId: 't-err',
+                                promptSummary: label, reason: 'interpretation', status: 'active',
+                                cadenceStep: 0, consecutiveHits: 0, nextReviewDate: today,
+                                idempotencyKey: `e2e-due:${idx + 1}`,
+                              });
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.goto(f"{base_url}/revisar/erros", wait_until="networkidle")
+                    page.get_by_test_id("error-notebook-corrupted-notice").wait_for()
+                    page.get_by_text("Item pendente A").wait_for()
+                    # Espaço no campo de busca não quebra nem navega
+                    page.locator("#err-filter-search").fill("Item")
+                    page.locator("#err-filter-search").press("Space")
+                    assert page.url.endswith("/revisar/erros")
+
+                    # 7.4 Reload no meio de T-30 preserva confirmação do item A e retoma somente item B
+                    page.goto(f"{base_url}/revisar/sessao", wait_until="networkidle")
+                    page.get_by_text("Item pendente A").wait_for()
+                    page.get_by_role("button", name="Mostrar resposta").click()
+                    page.get_by_role("button", name="Acertei").click()
+                    page.get_by_text("Item pendente B").wait_for()
+                    page.reload(wait_until="networkidle")
+                    page.get_by_text("Item pendente B").wait_for()
+                    assert page.get_by_text("Item pendente A").count() == 0
+                    assert "NaN" not in page.inner_text("main")
+
+                    # 7.5 Rotas e IDs inválidos com CTA "Voltar para Revisar"
+                    page.goto(f"{base_url}/revisar/inexistente", wait_until="networkidle")
+                    page.get_by_test_id("review-not-found").wait_for()
+                    assert page.get_by_role("link", name="Voltar para Revisar").get_attribute("href") == "/revisar"
+                    page.goto(f"{base_url}/revisar/erros?id=nao-existe", wait_until="networkidle")
+                    page.get_by_test_id("error-notebook-not-found").wait_for()
+                    assert page.get_by_role("link", name="Voltar para Revisar").get_attribute("href") == "/revisar"
+                    err_ov_nic65 = check_nic64_overflow(page, "nic65_error_matrix")
+                    assert_strict_world_copy(page, "nic65_error_matrix")
+
+                    results["scenarios"]["nic65_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyStatesVerified": True,
+                        "invalidDialogSingleAlertPreservedText": True,
+                        "corruptedRecordGracefulFallback": True,
+                        "reloadMidSessionPreservedConfirmed": True,
+                        "invalidRouteAndIdFallbacksVerified": True,
+                        "spaceIgnoredInSearchAndNote": True,
+                        "overflowPx": err_ov_nic65,
+                    }
+                    ctx_nic65_err.close()
             finally:
                 browser.close()
     finally:

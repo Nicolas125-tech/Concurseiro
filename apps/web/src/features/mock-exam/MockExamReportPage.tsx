@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearch } from '@tanstack/react-router';
 import { BookMarked, CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -18,7 +18,10 @@ import {
   cn,
 } from '@guara/design-system';
 import {
-  createLocalErrorNotebookHandoffPort,
+  createDirectErrorNotebookMockPort,
+  errorNotebookQueryKeys,
+} from '../../lib/error-notebook-client';
+import {
   fetchMockExamPool,
   loadMockExamById,
   mockExamQueryKeys,
@@ -74,8 +77,9 @@ export function MockExamReportPage({
   const [notebookFeedback, setNotebookFeedback] = useState<string | null>(null);
   const [sendingNotebook, setSendingNotebook] = useState(false);
 
+  const queryClient = useQueryClient();
   const resolvedErrorPort = useMemo(
-    () => errorNotebookPort ?? createLocalErrorNotebookHandoffPort(storage),
+    () => errorNotebookPort ?? createDirectErrorNotebookMockPort(storage),
     [errorNotebookPort, storage],
   );
 
@@ -150,6 +154,8 @@ export function MockExamReportPage({
         wrongQuestionIds,
       });
       setNotebookFeedback(result.message);
+      void queryClient.invalidateQueries({ queryKey: errorNotebookQueryKeys.all(accountId) });
+      void queryClient.invalidateQueries({ queryKey: ['daily-trail', accountId] });
     } finally {
       setSendingNotebook(false);
     }

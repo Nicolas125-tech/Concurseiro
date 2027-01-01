@@ -1184,4 +1184,100 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
     await v8.close();
     await v8.deleteDatabase();
   });
+
+  it('gera snapshot guara_pre_migration_v9 ao evoluir v8 para v9 preservando mock_exam_runs e isolando error_entries por accountId', async () => {
+    const dbName = `guara_snap_v9_${Date.now()}`;
+    const v8 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 8,
+    });
+    await v8.put('mock_exam_runs', {
+      ...makeSubject('mock-v8-keep', 'local'),
+      examProfileId: 'trf',
+      format: 'standard',
+      mode: 'training',
+      status: 'completed',
+      questionIds: ['q-1'],
+      answers: {},
+      durationMs: 1_800_000,
+      startedAt: BASE_TIME,
+      targetEndAtMs: Date.parse(BASE_TIME) + 1_800_000,
+      idempotencyKey: 'keep-v8-mock-key',
+    });
+    await v8.close();
+
+    const v9 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 9,
+    });
+    const migrations = await v9.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 9)).toBe(true);
+    expect(await v9.getById('mock_exam_runs', 'local', 'mock-v8-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(9);
+    expect(snapshotName).toBe('guara_pre_migration_v9');
+    const snapshot = await readPreMigrationSnapshot(9, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(8);
+    expect(snapshot?.toVersion).toBe(9);
+    expect(snapshot?.tables.mock_exam_runs).toHaveLength(1);
+
+    const errLocal = await v9.put('error_entries', {
+      ...makeSubject('err-local-1', 'local'),
+      subjectId: 'subj-adm',
+      topicId: 'top-atos',
+      promptSummary: 'Anulação vs revogação',
+      reason: 'theory_gap',
+      status: 'active',
+      cadenceStep: 0,
+      consecutiveHits: 0,
+      nextReviewDate: '2027-01-11',
+      idempotencyKey: 'shared-err-key',
+    });
+    const errLocalDup = await v9.put('error_entries', {
+      ...makeSubject('err-local-dup', 'local'),
+      subjectId: 'subj-adm',
+      topicId: 'top-atos',
+      promptSummary: 'Duplicada',
+      reason: 'exam_trap',
+      status: 'active',
+      cadenceStep: 0,
+      consecutiveHits: 0,
+      nextReviewDate: '2027-01-11',
+      idempotencyKey: 'shared-err-key',
+    });
+    expect(errLocalDup.id).toBe(errLocal.id);
+
+    const errLocalUpdated = await v9.put('error_entries', {
+      ...errLocal,
+      consecutiveHits: 1,
+      cadenceStep: 1,
+      nextReviewDate: '2027-01-14',
+      revision: 2,
+    });
+    expect((errLocalUpdated as { consecutiveHits?: number }).consecutiveHits).toBe(1);
+
+    const errAcc2 = await v9.put('error_entries', {
+      ...makeSubject('err-acc2-1', 'acc-2'),
+      subjectId: 'subj-adm',
+      topicId: 'top-atos',
+      promptSummary: 'Mesma chave em outra conta',
+      reason: 'interpretation',
+      status: 'active',
+      cadenceStep: 0,
+      consecutiveHits: 0,
+      nextReviewDate: '2027-01-11',
+      idempotencyKey: 'shared-err-key',
+    });
+    expect(errAcc2.id).not.toBe(errLocal.id);
+    expect(await v9.list('error_entries', { accountId: 'local' })).toHaveLength(1);
+    expect(await v9.list('error_entries', { accountId: 'acc-2' })).toHaveLength(1);
+
+    await v9.close();
+    await v9.deleteDatabase();
+  });
 });
