@@ -31,3 +31,4 @@ export * from './syllabus.schema';
 export * from './syllabus-import.schema';
 export * from './question-bank.schema';
 export * from './study-plan.schema';
+export * from './daily-trail.schema';

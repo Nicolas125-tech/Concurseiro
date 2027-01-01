@@ -94,6 +94,9 @@ const LazyNewsPlaceholderPage = lazy(
 const LazyMyExamsPage = lazy(
   () => import('./features/world/MyExamsPage'),
 );
+const LazyTodayPage = lazy(
+  () => import('./features/today-trail/TodayPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -275,6 +278,13 @@ const appContentRoutes = ROUTES_CATALOG.filter(
     getParentRoute: () => appLayoutRoute,
     path: route.path,
     component: () => {
+      if (route.path === '/hoje') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyTodayPage />
+          </Suspense>
+        );
+      }
       if (route.path === '/edital') {
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
