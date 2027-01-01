@@ -34,6 +34,7 @@ export {
   V7_STORE_DEFINITIONS,
   V8_STORE_DEFINITIONS,
   V9_STORE_DEFINITIONS,
+  V10_STORE_DEFINITIONS,
   assertDomainCollection,
   getStoreDefinitionsForVersion,
   type DomainCollectionName,

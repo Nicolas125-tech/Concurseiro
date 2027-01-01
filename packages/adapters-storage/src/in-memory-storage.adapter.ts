@@ -199,7 +199,7 @@ export class InMemoryStorageAdapter implements StoragePort {
       }
     }
 
-    if (name === 'mock_exam_runs' || name === 'error_entries') {
+    if (name === 'mock_exam_runs' || name === 'error_entries' || name === 'flashcards') {
       const idemKey = extractIdempotencyKey(record);
       if (idemKey) {
         for (const existing of table.values()) {

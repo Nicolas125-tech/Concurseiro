@@ -35,3 +35,4 @@ export * from './daily-trail.schema';
 export * from './question-session.schema';
 export * from './mock-exam.schema';
 export * from './error-notebook.schema';
+export * from './flashcards.schema';

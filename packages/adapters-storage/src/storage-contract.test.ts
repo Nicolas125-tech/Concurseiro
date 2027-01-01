@@ -1280,4 +1280,123 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
     await v9.close();
     await v9.deleteDatabase();
   });
+
+  it('gera snapshot guara_pre_migration_v10 ao evoluir v9 para v10 preservando error_entries e isolando flashcards por accountId', async () => {
+    const dbName = `guara_snap_v10_${Date.now()}`;
+    const v9 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 9,
+    });
+    await v9.put('error_entries', {
+      ...makeSubject('err-v9-keep', 'local'),
+      subjectId: 'subj-adm',
+      topicId: 'top-atos',
+      promptSummary: 'Erro preservado na migration v10',
+      reason: 'theory_gap',
+      status: 'active',
+      cadenceStep: 0,
+      consecutiveHits: 0,
+      nextReviewDate: '2027-01-11',
+      idempotencyKey: 'keep-v9-err-key',
+    });
+    await v9.close();
+
+    const v10 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 10,
+    });
+    const migrations = await v10.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 10)).toBe(true);
+    expect(await v10.getById('error_entries', 'local', 'err-v9-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(10);
+    expect(snapshotName).toBe('guara_pre_migration_v10');
+    const snapshot = await readPreMigrationSnapshot(10, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(9);
+    expect(snapshot?.toVersion).toBe(10);
+    expect(snapshot?.tables.error_entries).toHaveLength(1);
+
+    await v10.put('flashcard_decks', {
+      ...makeSubject('deck-local-1', 'local'),
+      name: 'Direito Administrativo',
+      subjectId: 'subj-adm',
+    });
+    await v10.put('flashcard_decks', {
+      ...makeSubject('deck-acc2-1', 'acc-2'),
+      name: 'Constitucional',
+      subjectId: 'subj-con',
+    });
+    expect(await v10.list('flashcard_decks', { accountId: 'local' })).toHaveLength(1);
+    expect(await v10.list('flashcard_decks', { accountId: 'acc-2' })).toHaveLength(1);
+
+    const cardLocal = await v10.put('flashcards', {
+      ...makeSubject('fc-local-1', 'local'),
+      deckId: 'deck-local-1',
+      front: 'Frente local',
+      back: 'Verso local',
+      sm2: {
+        repetitions: 0,
+        intervalDays: 0,
+        easeFactor: 2.5,
+        nextReviewDate: '2027-01-10',
+      },
+      nextReviewDate: '2027-01-10',
+      idempotencyKey: 'shared-fc-key',
+    });
+    const cardLocalDup = await v10.put('flashcards', {
+      ...makeSubject('fc-local-dup', 'local'),
+      deckId: 'deck-local-1',
+      front: 'Duplicada',
+      back: 'Duplicada',
+      sm2: {
+        repetitions: 0,
+        intervalDays: 0,
+        easeFactor: 2.5,
+        nextReviewDate: '2027-01-10',
+      },
+      nextReviewDate: '2027-01-10',
+      idempotencyKey: 'shared-fc-key',
+    });
+    expect(cardLocalDup.id).toBe(cardLocal.id);
+
+    const cardLocalUpdated = await v10.put('flashcards', {
+      ...cardLocal,
+      nextReviewDate: '2027-01-14',
+      sm2: {
+        repetitions: 1,
+        intervalDays: 4,
+        easeFactor: 2.6,
+        nextReviewDate: '2027-01-14',
+        lastReviewedAt: BASE_TIME,
+      },
+      revision: 2,
+    });
+    expect((cardLocalUpdated as { nextReviewDate?: string }).nextReviewDate).toBe('2027-01-14');
+
+    const cardAcc2 = await v10.put('flashcards', {
+      ...makeSubject('fc-acc2-1', 'acc-2'),
+      deckId: 'deck-acc2-1',
+      front: 'Mesma chave em outra conta',
+      back: 'Verso acc-2',
+      sm2: {
+        repetitions: 0,
+        intervalDays: 0,
+        easeFactor: 2.5,
+        nextReviewDate: '2027-01-10',
+      },
+      nextReviewDate: '2027-01-10',
+      idempotencyKey: 'shared-fc-key',
+    });
+    expect(cardAcc2.id).not.toBe(cardLocal.id);
+    expect(await v10.list('flashcards', { accountId: 'local' })).toHaveLength(1);
+    expect(await v10.list('flashcards', { accountId: 'acc-2' })).toHaveLength(1);
+
+    await v10.close();
+    await v10.deleteDatabase();
+  });
 });
