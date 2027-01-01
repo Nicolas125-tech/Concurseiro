@@ -5,6 +5,11 @@ import type {
   GuaraBackupEnvelope,
   UserProfileLocal,
 } from '../settings/local-settings.types';
+import {
+  isQuestionReportReason,
+  type QuestionAttempt,
+  type QuestionReport,
+} from '../study-engine/question-session.types';
 import { STUDY_PLAN_MAX_MINUTES, STUDY_PLAN_MIN_MINUTES, isValidCivilDate, type StudyBlock } from '../study-plan/study-plan.types';
 import { findSecretKeysInValue } from './backup-crypto';
 import { verifyBackupChecksum } from './backup-export';
@@ -24,6 +29,8 @@ const ALLOWED_DATA_KEYS = new Set([
   'sessionLogs',
   'xpEvents',
   'studyBlocks',
+  'questionAttempts',
+  'questionReports',
   'appearance',
 ]);
 
@@ -33,6 +40,8 @@ export interface ExistingLocalSnapshot {
   readonly sessionLogs: readonly BackupSessionLogRecord[];
   readonly xpEvents: readonly BackupXpEventRecord[];
   readonly studyBlocks?: readonly StudyBlock[];
+  readonly questionAttempts?: readonly QuestionAttempt[];
+  readonly questionReports?: readonly QuestionReport[];
 }
 
 export interface BackupImportCollectionDiff {
@@ -53,12 +62,16 @@ export interface BackupImportPreview {
   readonly sessionLogs: BackupImportCollectionDiff;
   readonly xpEvents: BackupImportCollectionDiff;
   readonly studyBlocks: BackupImportCollectionDiff;
+  readonly questionAttempts: BackupImportCollectionDiff;
+  readonly questionReports: BackupImportCollectionDiff;
   readonly totals: BackupImportCollectionDiff;
   readonly newRecords: {
     readonly examProfiles: readonly ExamProfileRecord[];
     readonly sessionLogs: readonly BackupSessionLogRecord[];
     readonly xpEvents: readonly BackupXpEventRecord[];
     readonly studyBlocks: readonly StudyBlock[];
+    readonly questionAttempts: readonly QuestionAttempt[];
+    readonly questionReports: readonly QuestionReport[];
   };
 }
 
@@ -196,6 +209,34 @@ export async function computeBackupImportPreview(
       item.plannedMinutes <= STUDY_PLAN_MAX_MINUTES,
   );
 
+  const attemptsResult = diffByKeys(
+    envelope.data.questionAttempts ?? [],
+    new Set((existing.questionAttempts ?? []).map((item) => item.id)),
+    new Set((existing.questionAttempts ?? []).map((item) => item.idempotencyKey)),
+    (item) => item.idempotencyKey,
+    (item) =>
+      typeof item.sessionId === 'string' &&
+      item.sessionId.trim().length > 0 &&
+      typeof item.questionId === 'string' &&
+      item.questionId.trim().length > 0 &&
+      (item.isCorrect === null || typeof item.isCorrect === 'boolean') &&
+      Number.isInteger(item.elapsedMs) &&
+      item.elapsedMs >= 0,
+  );
+
+  const reportsResult = diffByKeys(
+    envelope.data.questionReports ?? [],
+    new Set((existing.questionReports ?? []).map((item) => item.id)),
+    new Set(),
+    undefined,
+    (item) =>
+      typeof item.questionId === 'string' &&
+      item.questionId.trim().length > 0 &&
+      isQuestionReportReason(item.reason) &&
+      (item.status === 'open' || item.status === 'resolved') &&
+      (item.details === undefined || item.details.length <= 500),
+  );
+
   const profileAction: 'create' | 'update' | 'skip' = envelope.data.profile
     ? existing.profile
       ? 'update'
@@ -212,28 +253,38 @@ export async function computeBackupImportPreview(
     sessionLogs: sessionResult.diff,
     xpEvents: xpResult.diff,
     studyBlocks: studyBlocksResult.diff,
+    questionAttempts: attemptsResult.diff,
+    questionReports: reportsResult.diff,
     totals: {
       newItems:
         examResult.diff.newItems +
         sessionResult.diff.newItems +
         xpResult.diff.newItems +
-        studyBlocksResult.diff.newItems,
+        studyBlocksResult.diff.newItems +
+        attemptsResult.diff.newItems +
+        reportsResult.diff.newItems,
       duplicateItems:
         examResult.diff.duplicateItems +
         sessionResult.diff.duplicateItems +
         xpResult.diff.duplicateItems +
-        studyBlocksResult.diff.duplicateItems,
+        studyBlocksResult.diff.duplicateItems +
+        attemptsResult.diff.duplicateItems +
+        reportsResult.diff.duplicateItems,
       invalidItems:
         examResult.diff.invalidItems +
         sessionResult.diff.invalidItems +
         xpResult.diff.invalidItems +
-        studyBlocksResult.diff.invalidItems,
+        studyBlocksResult.diff.invalidItems +
+        attemptsResult.diff.invalidItems +
+        reportsResult.diff.invalidItems,
     },
     newRecords: {
       examProfiles: examResult.fresh,
       sessionLogs: sessionResult.fresh,
       xpEvents: xpResult.fresh,
       studyBlocks: studyBlocksResult.fresh,
+      questionAttempts: attemptsResult.fresh,
+      questionReports: reportsResult.fresh,
     },
   };
 }

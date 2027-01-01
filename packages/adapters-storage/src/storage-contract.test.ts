@@ -993,4 +993,97 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
     await v6.close();
     await v6.deleteDatabase();
   });
+
+  it('gera snapshot guara_pre_migration_v7 ao evoluir v6 para v7 preservando study_blocks e criando question_attempts/question_reports', async () => {
+    const dbName = `guara_snap_v7_${Date.now()}`;
+    const v6 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 6,
+    });
+    await v6.put('study_blocks', {
+      ...makeSubject('blk-v6-keep', 'local'),
+      examProfileId: 'trf',
+      subjectId: 'subj-1',
+      title: 'Direito Administrativo: Atos',
+      plannedDate: '2027-01-01',
+      plannedMinutes: 60,
+      weight: 'high',
+      status: 'pending',
+      source: 'generated_auto',
+      orderIndex: 0,
+    });
+    await v6.close();
+
+    const v7 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 7,
+    });
+    const migrations = await v7.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 7)).toBe(true);
+    expect(await v7.getById('study_blocks', 'local', 'blk-v6-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(7);
+    expect(snapshotName).toBe('guara_pre_migration_v7');
+    const snapshot = await readPreMigrationSnapshot(7, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(6);
+    expect(snapshot?.toVersion).toBe(7);
+    expect(snapshot?.tables.study_blocks).toHaveLength(1);
+
+    const attLocal = await v7.put('question_attempts', {
+      ...makeSubject('att-local-1', 'local'),
+      sessionId: 'sess-1',
+      examProfileId: 'trf',
+      questionId: 'q-1',
+      selectedOption: 'A',
+      isCorrect: true,
+      struckOptions: [],
+      elapsedMs: 10000,
+      idempotencyKey: 'shared-att-key',
+    });
+    const attLocalDup = await v7.put('question_attempts', {
+      ...makeSubject('att-local-dup', 'local'),
+      sessionId: 'sess-1',
+      examProfileId: 'trf',
+      questionId: 'q-1',
+      selectedOption: 'B',
+      isCorrect: false,
+      struckOptions: [],
+      elapsedMs: 20000,
+      idempotencyKey: 'shared-att-key',
+    });
+    const attAcc2 = await v7.put('question_attempts', {
+      ...makeSubject('att-acc2-1', 'acc-2'),
+      sessionId: 'sess-1',
+      examProfileId: 'trf',
+      questionId: 'q-1',
+      selectedOption: 'B',
+      isCorrect: false,
+      struckOptions: [],
+      elapsedMs: 12000,
+      idempotencyKey: 'shared-att-key',
+    });
+
+    expect(attLocalDup.id).toBe(attLocal.id);
+    expect(attAcc2.id).not.toBe(attLocal.id);
+    expect(await v7.list('question_attempts', { accountId: 'local' })).toHaveLength(1);
+    expect(await v7.list('question_attempts', { accountId: 'acc-2' })).toHaveLength(1);
+
+    await v7.put('question_reports', {
+      ...makeSubject('rep-local-1', 'local'),
+      questionId: 'q-1',
+      reason: 'wrong_answer_key',
+      details: 'Revisar gabarito.',
+      status: 'open',
+    });
+    expect(await v7.list('question_reports', { accountId: 'local' })).toHaveLength(1);
+    expect(await v7.list('question_reports', { accountId: 'acc-2' })).toHaveLength(0);
+
+    await v7.close();
+    await v7.deleteDatabase();
+  });
 });

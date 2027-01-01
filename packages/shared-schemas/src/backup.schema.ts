@@ -8,6 +8,10 @@ import {
   UserProfileLocalSchema,
 } from './profile-settings.schema';
 import { StudyBlockRecordSchema } from './study-plan.schema';
+import {
+  QuestionAttemptRecordSchema,
+  QuestionReportRecordSchema,
+} from './question-session.schema';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -83,6 +87,8 @@ export const BackupSessionLogSchema = z
     correctQuestions: z.number().int().nonnegative().max(10000),
     subjectQuery: z.string().min(1).max(200),
     board: z.string().max(120).optional(),
+    durationSeconds: z.number().int().nonnegative().max(86_400).optional(),
+    durationMinutes: z.number().int().nonnegative().max(1440).optional(),
   })
   .strict()
   .refine((row) => row.correctQuestions <= row.totalQuestions, {
@@ -130,6 +136,8 @@ export const GuaraBackupDataSchema = z
     sessionLogs: z.array(BackupSessionLogSchema),
     xpEvents: z.array(BackupXpEventSchema),
     studyBlocks: z.array(StudyBlockRecordSchema).optional(),
+    questionAttempts: z.array(QuestionAttemptRecordSchema).optional(),
+    questionReports: z.array(QuestionReportRecordSchema).optional(),
     appearance: BackupAppearanceSchema.optional(),
   })
   .strict();

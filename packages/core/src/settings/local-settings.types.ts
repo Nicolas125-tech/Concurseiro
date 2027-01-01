@@ -1,4 +1,5 @@
 import type { EntityRecord } from '../ports/storage.port';
+import type { QuestionAttempt, QuestionReport } from '../study-engine/question-session.types';
 import type { StudyBlock } from '../study-plan/study-plan.types';
 import type { AppearancePreferences } from '../theme/appearance.schema';
 
@@ -35,6 +36,8 @@ export interface BackupSessionLogRecord extends EntityRecord {
   readonly correctQuestions: number;
   readonly subjectQuery: string;
   readonly board?: string;
+  readonly durationSeconds?: number;
+  readonly durationMinutes?: number;
 }
 
 export interface BackupXpEventRecord extends EntityRecord {
@@ -49,6 +52,8 @@ export interface GuaraBackupData {
   readonly sessionLogs: readonly BackupSessionLogRecord[];
   readonly xpEvents: readonly BackupXpEventRecord[];
   readonly studyBlocks?: readonly StudyBlock[];
+  readonly questionAttempts?: readonly QuestionAttempt[];
+  readonly questionReports?: readonly QuestionReport[];
   readonly appearance?: AppearancePreferences;
 }
 

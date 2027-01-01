@@ -13,6 +13,8 @@ import {
   type ExamProfileRecord,
   type GuaraBackupData,
   type GuaraBackupEnvelope,
+  type QuestionAttempt,
+  type QuestionReport,
   type QuickLogParsed,
   type StudyBlock,
   type UserProfileLocal,
@@ -321,18 +323,35 @@ export async function listStudyBlocks(
   return storage.list<StudyBlock>('study_blocks', { accountId });
 }
 
+export async function listQuestionAttempts(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly QuestionAttempt[]> {
+  return storage.list<QuestionAttempt>('question_attempts', { accountId });
+}
+
+export async function listQuestionReports(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly QuestionReport[]> {
+  return storage.list<QuestionReport>('question_reports', { accountId });
+}
+
 export async function collectBackupSnapshot(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
   appearance?: AppearancePreferences,
 ): Promise<GuaraBackupData> {
-  const [profile, examProfiles, sessionLogs, xpEvents, studyBlocks] = await Promise.all([
-    getUserProfile(storage, accountId),
-    listExamProfiles(storage, accountId),
-    listSessionLogs(storage, accountId),
-    listXpEvents(storage, accountId),
-    listStudyBlocks(storage, accountId),
-  ]);
+  const [profile, examProfiles, sessionLogs, xpEvents, studyBlocks, questionAttempts, questionReports] =
+    await Promise.all([
+      getUserProfile(storage, accountId),
+      listExamProfiles(storage, accountId),
+      listSessionLogs(storage, accountId),
+      listXpEvents(storage, accountId),
+      listStudyBlocks(storage, accountId),
+      listQuestionAttempts(storage, accountId),
+      listQuestionReports(storage, accountId),
+    ]);
 
   return {
     profile,
@@ -340,6 +359,8 @@ export async function collectBackupSnapshot(
     sessionLogs,
     xpEvents,
     ...(studyBlocks.length > 0 ? { studyBlocks } : {}),
+    ...(questionAttempts.length > 0 ? { questionAttempts } : {}),
+    ...(questionReports.length > 0 ? { questionReports } : {}),
     ...(appearance ? { appearance } : {}),
   };
 }
@@ -400,6 +421,22 @@ export async function applyBackupImport(
       accountId,
     }));
     await storage.putMany('study_blocks', scopedBlocks);
+  }
+
+  if (preview.newRecords.questionAttempts.length > 0) {
+    const scopedAttempts = preview.newRecords.questionAttempts.map((attempt) => ({
+      ...attempt,
+      accountId,
+    }));
+    await storage.putMany('question_attempts', scopedAttempts);
+  }
+
+  if (preview.newRecords.questionReports.length > 0) {
+    const scopedReports = preview.newRecords.questionReports.map((report) => ({
+      ...report,
+      accountId,
+    }));
+    await storage.putMany('question_reports', scopedReports);
   }
 
   if (preview.envelope.data.appearance && applyAppearanceFn) {
