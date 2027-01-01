@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 50, snapshot_db["version"]
+                assert snapshot_db["version"] == 60, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 50, nic58_db_counts
+                assert nic58_db_counts["version"] == 60, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2834,6 +2834,311 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic73,
                     }
                     ctx_nic73_err.close()
+
+                    # 20. NIC-60 fluxo feliz (T-37 /edital/plano): gerar plano 2h Seg-Sex, importar CSV com prévia editável, concluir, adiar e persistir
+                    ctx_nic60 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic60.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Onboarding completo com Tribunais (120 min/dia, Seg-Sex)
+                    page.goto(f"{base_url}/inicio-guiado/concurso", wait_until="networkidle")
+                    page.get_by_role("button", name=re.compile("Tribunais", re.IGNORECASE)).click()
+                    page.get_by_role("button", name="Continuar para rotina").click()
+                    page.wait_for_url("**/inicio-guiado/rotina")
+                    page.get_by_role("button", name="2h", exact=True).click()
+                    page.get_by_role("button", name="Continuar para modo de uso").click()
+                    page.wait_for_url("**/inicio-guiado/modo")
+                    page.get_by_role("button", name="Começar 100% local agora").click()
+                    page.wait_for_url("**/hoje")
+
+                    page.goto(f"{base_url}/edital/plano", wait_until="networkidle")
+                    page.get_by_role("heading", name="Plano semanal").wait_for()
+                    page.get_by_text("Nenhum bloco planejado nesta semana").wait_for()
+                    t37_empty_ov = check_world_overflow(page, "t37_empty")
+                    assert_strict_world_copy(page, "t37_empty")
+                    t37_light_h1 = measure_contrast(page, "h1")
+                    assert (t37_light_h1["ratio"] or 0) >= 4.5, t37_light_h1
+
+                    # Confirmar Dexie v6 ativo
+                    nic60_db_ver = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const ver = db.version;
+                            const hasStore = db.objectStoreNames.contains('study_blocks');
+                            db.close();
+                            resolve({ version: ver, hasStudyBlocks: hasStore });
+                          };
+                        })"""
+                    )
+                    assert nic60_db_ver["version"] == 60, nic60_db_ver
+                    assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
+
+                    # Gerar plano automático (120 min/dia, Seg-Sex)
+                    page.get_by_role("button", name="Gerar plano").click()
+                    gen_dlg = page.get_by_role("dialog", name="Gerar plano semanal")
+                    gen_dlg.wait_for()
+                    week_start_iso = gen_dlg.locator("#generate-week-start").input_value()
+                    gen_dlg.get_by_role("button", name="Confirmar geração").click()
+                    page.get_by_test_id("weekly-plan-days").wait_for(timeout=10000)
+
+                    # Verificar soma diária <= 120 min, apenas Seg-Sex (5 dias) e zero rótulo de dia nos títulos
+                    generated_check = page.evaluate(
+                        """() => {
+                          const daySections = Array.from(document.querySelectorAll('[data-testid^="plan-day-section-"]'));
+                          const dayTotals = {};
+                          for (const section of daySections) {
+                            const dateStr = section.getAttribute('data-testid').replace('plan-day-section-', '');
+                            const mins = Array.from(section.querySelectorAll('[data-testid^="study-block-minutes-"]'))
+                              .map((el) => parseInt(el.textContent || '0', 10));
+                            dayTotals[dateStr] = mins.reduce((a, b) => a + b, 0);
+                          }
+                          const titles = Array.from(document.querySelectorAll('[data-testid^="study-block-title-"]'))
+                            .map((el) => (el.textContent || '').trim());
+                          return { dayTotals, titles };
+                        }"""
+                    )
+                    assert len(generated_check["dayTotals"]) == 5, generated_check
+                    for date_str, total_min in generated_check["dayTotals"].items():
+                        assert total_min <= 120, (date_str, total_min)
+                        # Verificar que não é sábado (5) nem domingo (6) em Python UTC
+                        from datetime import datetime, timezone
+                        dt = datetime.strptime(date_str, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                        assert dt.weekday() < 5, f"Bloco em fim de semana: {date_str}"
+                    weekday_regex = re.compile(
+                        r"\b(segunda|ter[cç]a|quarta|quinta|sexta)-feira\b|\b(s[aá]bado|domingo)\b",
+                        re.IGNORECASE,
+                    )
+                    for title in generated_check["titles"]:
+                        assert not weekday_regex.search(title), f"Dia da semana no título: {title}"
+
+                    # Importar CSV válido com prévia editável, editar 1 duração (45 -> 75) e confirmar
+                    from datetime import datetime, timedelta, timezone
+                    import_date = (
+                        datetime.strptime(week_start_iso, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                        + timedelta(days=2)
+                    ).strftime("%Y-%m-%d")
+                    page.get_by_role("button", name="Importar cronograma").click()
+                    imp_dlg = page.get_by_role("dialog", name="Importar cronograma")
+                    imp_dlg.wait_for()
+                    csv_valid = (
+                        "data,materia,topico,minutos\n"
+                        f"{import_date},Direito Administrativo,Atos Administrativos,45"
+                    )
+                    imp_dlg.get_by_label("Ou cole as linhas abaixo").fill(csv_valid)
+                    imp_dlg.get_by_role("button", name="Analisar cronograma").click()
+                    imp_dlg.get_by_test_id("plan-import-preview").wait_for()
+                    imp_dlg.get_by_label("Minutos da linha 1").fill("75")
+                    imp_dlg.get_by_role("button", name="Confirmar importação").click()
+                    imp_dlg.wait_for(state="detached", timeout=5000)
+                    page.get_by_text("75 min").first.wait_for()
+
+                    # Concluir 1 bloco e adiar 1 bloco
+                    page.get_by_role("button", name=re.compile(r"^Concluir ")).first.click()
+                    page.get_by_test_id("weekly-completed-count").filter(has_text="1 concluídos").wait_for()
+                    page.get_by_role("button", name=re.compile(r"^Adiar ")).first.click()
+                    page.get_by_test_id("study-plan-status").filter(has_text="movido para").wait_for()
+                    page.locator('[data-testid^="study-block-postponed-badge-"]').first.wait_for()
+
+                    summary_before_reload = {
+                        "percent": page.get_by_test_id("weekly-plan-percent").inner_text(),
+                        "minutes": page.get_by_test_id("weekly-plan-minutes").inner_text(),
+                        "completed": page.get_by_test_id("weekly-completed-count").inner_text(),
+                    }
+
+                    # Recarregar e validar persistência real no IndexedDB
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("weekly-plan-days").wait_for()
+                    assert page.get_by_test_id("weekly-plan-percent").inner_text() == summary_before_reload["percent"]
+                    assert page.get_by_test_id("weekly-plan-minutes").inner_text() == summary_before_reload["minutes"]
+                    assert page.get_by_test_id("weekly-completed-count").inner_text() == summary_before_reload["completed"]
+                    assert page.locator('[data-testid^="study-block-postponed-badge-"]').count() >= 1
+                    assert page.get_by_text("75 min").count() >= 1
+
+                    # Tema escuro + overflow + AC-88
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(120)
+                    t37_dark_h1 = measure_contrast(page, "h1")
+                    assert (t37_dark_h1["ratio"] or 0) >= 4.5, t37_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    t37_pop_ov = check_world_overflow(page, "t37_populated")
+                    assert_strict_world_copy(page, "t37_populated")
+
+                    results["scenarios"]["nic60_study_plan_happy"] = {
+                        "status": "PASS",
+                        "dexieVersion": nic60_db_ver["version"],
+                        "generatedDays": len(generated_check["dayTotals"]),
+                        "dayTotals": generated_check["dayTotals"],
+                        "summaryAfterReload": summary_before_reload,
+                        "contrastLightH1": t37_light_h1["ratio"],
+                        "contrastDarkH1": t37_dark_h1["ratio"],
+                        "overflowPx": {
+                            "t37Empty": t37_empty_ov,
+                            "t37Populated": t37_pop_ov,
+                        },
+                    }
+                    ctx_nic60.close()
+
+                    # 21. NIC-60 matriz de erros (sem tópicos, CSV malformado/>200/fórmula, bloco manual inválido)
+                    ctx_nic60_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic60_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Criar concurso sem tópicos e 1 matéria para testar formulário manual
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const now = '2026-12-31T12:00:00.000Z';
+                            const tx = db.transaction(['exam_profiles', 'app_settings', 'subjects'], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id: 'exam-no-topics',
+                              accountId: 'local',
+                              createdAt: now,
+                              updatedAt: now,
+                              deletedAt: null,
+                              revision: 1,
+                              name: 'Concurso Vazio',
+                              category: 'Geral',
+                              questionFormat: 'a-e',
+                              targetExam: 'Analista',
+                              level: 'superior',
+                              aiGuidelines: '',
+                              radarArea: 'Geral',
+                              radarKeywords: [],
+                              status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'set-active-empty',
+                              accountId: 'local',
+                              createdAt: now,
+                              updatedAt: now,
+                              deletedAt: null,
+                              revision: 1,
+                              key: 'active_exam_profile',
+                              value: 'exam-no-topics',
+                            });
+                            tx.objectStore('subjects').put({
+                              id: 'subj-empty-test',
+                              accountId: 'local',
+                              createdAt: now,
+                              updatedAt: now,
+                              deletedAt: null,
+                              revision: 1,
+                              canonicalKey: 'portugues',
+                              name: 'Língua Portuguesa',
+                              weight: 'high',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+
+                    page.goto(f"{base_url}/edital/plano", wait_until="networkidle")
+                    page.get_by_text("Nenhum bloco planejado nesta semana").wait_for()
+
+                    # Erro 1: gerar plano sem tópicos
+                    page.get_by_role("button", name="Gerar plano").click()
+                    gen_err_dlg = page.get_by_role("dialog", name="Gerar plano semanal")
+                    gen_err_dlg.wait_for()
+                    gen_err_dlg.get_by_role("button", name="Confirmar geração").click()
+                    gen_err_dlg.locator('[role="alert"]').first.wait_for()
+                    assert gen_err_dlg.locator('[role="alert"]').count() == 1, "gen_no_topics"
+                    err_no_topics = gen_err_dlg.locator('[role="alert"]').first.inner_text()
+                    gen_err_dlg.get_by_role("button", name="Cancelar").click()
+
+                    # Erro 2: CSV malformado, >200 linhas e fórmula suspeita
+                    page.get_by_role("button", name="Importar cronograma").click()
+                    imp_err_dlg = page.get_by_role("dialog", name="Importar cronograma")
+                    imp_err_dlg.wait_for()
+
+                    imp_err_dlg.get_by_label("Ou cole as linhas abaixo").fill("apenas,duas")
+                    imp_err_dlg.get_by_role("button", name="Analisar cronograma").click()
+                    imp_err_dlg.locator('[role="alert"]').first.wait_for()
+                    assert imp_err_dlg.locator('[role="alert"]').count() == 1, "csv_malformed"
+                    err_csv_malformed = imp_err_dlg.locator('[role="alert"]').first.inner_text()
+
+                    many_lines = "\n".join(
+                        ["2026-12-31,Língua Portuguesa,Crase,30"] * 201
+                    )
+                    imp_err_dlg.get_by_label("Ou cole as linhas abaixo").fill(many_lines)
+                    imp_err_dlg.get_by_role("button", name="Analisar cronograma").click()
+                    imp_err_dlg.locator('[role="alert"]').first.wait_for()
+                    assert imp_err_dlg.locator('[role="alert"]').count() == 1, "csv_201"
+                    err_csv_limit = imp_err_dlg.locator('[role="alert"]').first.inner_text()
+                    assert "200" in err_csv_limit, err_csv_limit
+
+                    imp_err_dlg.get_by_label("Ou cole as linhas abaixo").fill(
+                        "2026-12-31,=SUM(A1:A2),Crase,60"
+                    )
+                    imp_err_dlg.get_by_role("button", name="Analisar cronograma").click()
+                    imp_err_dlg.locator('[role="alert"]').first.wait_for()
+                    assert imp_err_dlg.locator('[role="alert"]').count() == 1, "csv_formula"
+                    imp_err_dlg.get_by_role("button", name="Confirmar importação").click()
+                    assert imp_err_dlg.locator('[role="alert"]').count() == 1, "csv_formula_commit"
+                    err_csv_formula = imp_err_dlg.locator('[role="alert"]').first.inner_text()
+                    imp_err_dlg.get_by_role("button", name="Cancelar").click()
+
+                    # Erro 3: bloco manual título vazio e duração fora de 15..240
+                    page.get_by_role("button", name="Adicionar bloco").click()
+                    man_dlg = page.get_by_role("dialog", name="Adicionar bloco manual")
+                    man_dlg.wait_for()
+                    man_dlg.get_by_role("button", name="Salvar bloco").click()
+                    man_dlg.locator('[role="alert"]').first.wait_for()
+                    assert man_dlg.locator('[role="alert"]').count() == 1, "manual_empty_title"
+                    err_manual_title = man_dlg.locator('[role="alert"]').first.inner_text()
+
+                    man_dlg.get_by_label("Título do bloco").fill("Bloco inválido")
+                    man_dlg.get_by_label("Duração (minutos)").fill("10")
+                    man_dlg.get_by_role("button", name="Salvar bloco").click()
+                    man_dlg.locator('[role="alert"]').first.wait_for()
+                    assert man_dlg.locator('[role="alert"]').count() == 1, "manual_min_10"
+                    err_manual_low = man_dlg.locator('[role="alert"]').first.inner_text()
+
+                    man_dlg.get_by_label("Duração (minutos)").fill("300")
+                    man_dlg.get_by_role("button", name="Salvar bloco").click()
+                    man_dlg.locator('[role="alert"]').first.wait_for()
+                    assert man_dlg.locator('[role="alert"]').count() == 1, "manual_max_300"
+                    err_manual_high = man_dlg.locator('[role="alert"]').first.inner_text()
+                    man_dlg.get_by_role("button", name="Cancelar").click()
+
+                    nic60_err_count = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('study_blocks', 'readonly');
+                            const all = tx.objectStore('study_blocks').getAll();
+                            all.onsuccess = () => { db.close(); resolve(all.result.length); };
+                            all.onerror = () => { db.close(); reject(all.error); };
+                          };
+                        })"""
+                    )
+                    assert nic60_err_count == 0, nic60_err_count
+                    t37_err_ov = check_world_overflow(page, "t37_error_matrix")
+                    assert_strict_world_copy(page, "t37_error_matrix")
+
+                    results["scenarios"]["nic60_error_matrix"] = {
+                        "status": "PASS",
+                        "noTopicsError": err_no_topics,
+                        "csvMalformedError": err_csv_malformed,
+                        "csvLimitError": err_csv_limit,
+                        "csvFormulaError": err_csv_formula,
+                        "manualTitleError": err_manual_title,
+                        "manualMinError": err_manual_low,
+                        "manualMaxError": err_manual_high,
+                        "studyBlocksCount": nic60_err_count,
+                        "overflowPx": t37_err_ov,
+                    }
+                    ctx_nic60_err.close()
             finally:
                 browser.close()
     finally:
