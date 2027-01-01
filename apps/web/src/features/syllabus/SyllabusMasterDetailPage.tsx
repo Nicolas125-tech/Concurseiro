@@ -472,6 +472,12 @@ export function SyllabusMasterDetailPage({
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <Link
+                to="/edital/importar"
+                className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+              >
+                Importar edital
+              </Link>
+              <Link
                 to="/edital/plano"
                 className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
               >

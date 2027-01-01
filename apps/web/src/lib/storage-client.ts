@@ -46,10 +46,21 @@ export type SessionLogRecord = BackupSessionLogRecord;
 
 export type XpEventRecord = BackupXpEventRecord;
 
+export type ActivityStatus =
+  | 'active'
+  | 'running'
+  | 'done'
+  | 'completed'
+  | 'error'
+  | 'failed'
+  | 'cancelled';
+
 export interface ActivityRecord extends EntityRecord {
   readonly title: string;
   readonly detail: string;
-  readonly status: 'active' | 'done' | 'error';
+  readonly status: ActivityStatus;
+  readonly label?: string;
+  readonly progress?: number;
 }
 
 export const queryClient = new QueryClient({
@@ -261,6 +272,45 @@ export async function listActivities(
 ): Promise<readonly ActivityRecord[]> {
   const rows = await storage.list<ActivityRecord>('activities', { accountId });
   return [...rows].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export interface UpsertActivityInput {
+  readonly id?: string;
+  readonly label: string;
+  readonly detail: string;
+  readonly status: ActivityStatus;
+  readonly progress?: number;
+}
+
+export async function upsertActivityRecord(
+  input: UpsertActivityInput,
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<ActivityRecord> {
+  const now = new Date().toISOString();
+  const existing = input.id
+    ? await storage.getById<ActivityRecord>('activities', accountId, input.id)
+    : null;
+  const clampedProgress =
+    input.progress !== undefined && Number.isFinite(input.progress)
+      ? Math.min(100, Math.max(0, Math.round(input.progress)))
+      : undefined;
+
+  const record: ActivityRecord = {
+    id: existing?.id ?? input.id ?? createUuid(),
+    accountId,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    deletedAt: null,
+    revision: (existing?.revision ?? 0) + 1,
+    title: input.label,
+    label: input.label,
+    detail: input.detail,
+    status: input.status,
+    ...(clampedProgress !== undefined ? { progress: clampedProgress } : {}),
+  };
+
+  return storage.put('activities', record);
 }
 
 export async function collectBackupSnapshot(

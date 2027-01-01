@@ -73,6 +73,9 @@ const LazySubjectDetailPage = lazy(
 const LazyTopicDetailPage = lazy(
   () => import('./features/syllabus/TopicDetailPage'),
 );
+const LazyImportSyllabusPage = lazy(
+  () => import('./features/syllabus-import/ImportSyllabusPage'),
+);
 const LazyRadarPlaceholderPage = lazy(
   () => import('./features/world/RadarPlaceholderPage'),
 );
@@ -281,6 +284,13 @@ const appContentRoutes = ROUTES_CATALOG.filter(
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
             <LazyTopicDetailPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/edital/importar') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyImportSyllabusPage />
           </Suspense>
         );
       }

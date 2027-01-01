@@ -2128,6 +2128,279 @@ def run_suite() -> dict[str, Any]:
                     "overflowPx": err_ov,
                 }
                 ctx_nic75_err.close()
+
+                # Helper local clean-room para gerar PDF 1.4 sintético real (zero dependências externas)
+                def build_synthetic_pdf_bytes(pages: list[list[tuple[str, int, int]]]) -> bytes:
+                    objects: list[bytes] = []
+                    kids_refs = " ".join(f"{4 + i * 2} 0 R" for i in range(len(pages)))
+                    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+                    objects.append(f"<< /Type /Pages /Kids [{kids_refs}] /Count {len(pages)} >>".encode("ascii"))
+                    objects.append(
+                        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>"
+                    )
+                    for i, lines in enumerate(pages):
+                        ops = []
+                        for text, x, y in lines:
+                            escaped = text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+                            ops.append(f"BT /F1 12 Tf 1 0 0 1 {x} {y} Tm ({escaped}) Tj ET")
+                        stream = "\n".join(ops).encode("latin-1")
+                        content_obj_num = 5 + i * 2
+                        objects.append(
+                            f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {content_obj_num} 0 R >>".encode(
+                                "ascii"
+                            )
+                        )
+                        objects.append(
+                            f"<< /Length {len(stream)} >>\nstream\n".encode("ascii")
+                            + stream
+                            + b"\nendstream"
+                        )
+
+                    out = bytearray(b"%PDF-1.4\n")
+                    offsets = [0]
+                    for idx, obj in enumerate(objects):
+                        offsets.append(len(out))
+                        out.extend(f"{idx + 1} 0 obj\n".encode("ascii"))
+                        out.extend(obj)
+                        out.extend(b"\nendobj\n")
+                    xref_start = len(out)
+                    out.extend(f"xref\n0 {len(objects) + 1}\n".encode("ascii"))
+                    out.extend(b"0000000000 65535 f \n")
+                    for off in offsets[1:]:
+                        out.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+                    out.extend(
+                        f"trailer\n<< /Size {len(objects) + 1} /Root 1 0 R >>\nstartxref\n{xref_start}\n%%EOF\n".encode(
+                            "ascii"
+                        )
+                    )
+                    return bytes(out)
+
+                def seed_single_exam(target_page: Page, exam_id: str, exam_name: str) -> None:
+                    target_page.evaluate(
+                        """({ id, name }) => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_profiles', 'app_settings'], 'readwrite');
+                            tx.objectStore('exam_profiles').put({
+                              id,
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 1,
+                              name,
+                              category: 'Tribunais',
+                              questionFormat: 'auto',
+                              scoringMode: 'standard',
+                              targetExam: name,
+                              level: 'superior',
+                              aiGuidelines: '',
+                              radarArea: 'Tribunais',
+                              radarKeywords: [],
+                              board: 'FCC',
+                              examDate: null,
+                              status: 'active',
+                            });
+                            tx.objectStore('app_settings').put({
+                              id: 'setting-active-exam-' + id,
+                              accountId: 'local',
+                              createdAt: nowIso,
+                              updatedAt: nowIso,
+                              deletedAt: null,
+                              revision: 1,
+                              key: 'active_exam_profile',
+                              value: id,
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })""",
+                        {"id": exam_id, "name": exam_name},
+                    )
+
+                with tempfile.TemporaryDirectory() as pdf_tmp:
+                    valid_pdf_path = Path(pdf_tmp) / "edital-trf.pdf"
+                    valid_pdf_path.write_bytes(
+                        build_synthetic_pdf_bytes(
+                            [
+                                [
+                                    ("DIREITO ADMINISTRATIVO", 40, 740),
+                                    ("1. Atos administrativos", 40, 710),
+                                    ("2. Poderes administrativos", 40, 690),
+                                ],
+                                [
+                                    ("LINGUA PORTUGUESA", 40, 740),
+                                    ("1. Interpretacao de textos", 40, 710),
+                                    ("2. Concordancia verbal", 40, 690),
+                                ],
+                            ]
+                        )
+                    )
+                    fake_txt_pdf_path = Path(pdf_tmp) / "falso.pdf"
+                    fake_txt_pdf_path.write_text("Este arquivo e texto puro.", encoding="utf-8")
+                    empty_pdf_path = Path(pdf_tmp) / "vazio.pdf"
+                    empty_pdf_path.write_bytes(b"")
+                    corrupted_pdf_path = Path(pdf_tmp) / "corrompido.pdf"
+                    corrupted_pdf_path.write_bytes(b"%PDF-1.4\n%%CORRUPTED-DATA-INVALID%%")
+
+                    # 16. NIC-59 (T-36 /edital/importar) fluxo feliz com PDF real em Web Worker, G-03, edicao, reenvio duplicado e busca por cargo sem IA
+                    ctx_nic59 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic59.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic59", "TRF 4ª Região")
+
+                    page.goto(f"{base_url}/edital", wait_until="networkidle")
+                    page.get_by_role("link", name="Importar edital").click()
+                    page.wait_for_url("**/edital/importar")
+                    page.get_by_role("heading", name="Importar edital").wait_for()
+                    assert_strict_world_copy(page, "t36_initial")
+                    t36_initial_ov = check_world_overflow(page, "t36_initial")
+                    t36_light_h1 = measure_contrast(page, "h1")
+                    assert (t36_light_h1["ratio"] or 0) >= 4.5, t36_light_h1
+
+                    page.locator("#pdf-upload-input").set_input_files(str(valid_pdf_path))
+                    page.get_by_test_id("syllabus-review-summary").wait_for(timeout=15000)
+                    summary_text = page.get_by_test_id("syllabus-review-summary").inner_text()
+                    assert "4 novos · 0 vinculados · 0 ignorados" in summary_text, summary_text
+
+                    # Zero caixas aninhadas na tabela de revisão
+                    review_nested = page.evaluate(
+                        "document.querySelectorAll('li article, li [data-slot=\"card\"]').length"
+                    )
+                    assert review_nested == 0, review_nested
+
+                    # Verifica registro concluído em G-03 (Atividades)
+                    page.get_by_role("button", name="Atividades").click()
+                    page.get_by_role("dialog", name="Atividades recentes").wait_for()
+                    activities_text = page.get_by_role("dialog", name="Atividades recentes").inner_text()
+                    assert "Lendo edital em PDF" in activities_text, activities_text
+                    assert "100%" in activities_text, activities_text
+                    page.get_by_role("button", name="Fechar atividades").click()
+
+                    # Edita primeiro tópico na revisão antes de gravar
+                    first_topic_input = page.locator('input[id^="review-top-"]').first
+                    first_topic_input.fill("Atos Administrativos e Espécies")
+                    t36_review_ov = check_world_overflow(page, "t36_review")
+                    assert_strict_world_copy(page, "t36_review")
+
+                    # Contraste modo escuro na revisão
+                    page.get_by_role("button", name="Ativar tema escuro").click()
+                    page.wait_for_timeout(80)
+                    t36_dark_h1 = measure_contrast(page, "h1")
+                    assert (t36_dark_h1["ratio"] or 0) >= 4.5, t36_dark_h1
+                    page.get_by_role("button", name="Ativar tema claro").click()
+                    page.wait_for_timeout(80)
+
+                    page.get_by_role("button", name="Confirmar importação").click()
+                    page.get_by_role("heading", name="Edital importado").wait_for()
+                    page.get_by_role("link", name="Abrir no Edital").click()
+                    page.wait_for_url("**/edital")
+                    page.get_by_text("Direito Administrativo").first.wait_for()
+                    page.get_by_text("Atos Administrativos e Espécies").first.wait_for()
+
+                    # Reenvia o mesmo PDF e confirma detecção de duplicados
+                    page.goto(f"{base_url}/edital/importar", wait_until="networkidle")
+                    page.locator("#pdf-upload-input").set_input_files(str(valid_pdf_path))
+                    page.get_by_test_id("syllabus-review-summary").wait_for(timeout=15000)
+                    dup_count = page.get_by_text("Duplicado", exact=True).count()
+                    assert dup_count == 3, f"Esperava 3 duplicados no reenvio, obtive {dup_count}"
+                    reupload_summary = page.get_by_test_id("syllabus-review-summary").inner_text()
+                    assert "1 novos · 0 vinculados · 3 ignorados" in reupload_summary, reupload_summary
+
+                    # Cancela revisão sem gravar e testa Busca por cargo offline (link para /config/ia)
+                    page.get_by_role("button", name="Cancelar").click()
+                    page.get_by_role("tab", name="Busca por cargo").click()
+                    assert_strict_world_copy(page, "t36_role_search")
+                    t36_role_ov = check_world_overflow(page, "t36_role_search")
+                    page.get_by_label("Cargo desejado").fill("Analista Judiciário")
+                    page.get_by_role("button", name="Gerar sugestão de edital").click()
+                    config_ai_link = page.get_by_role("link", name="Configurar IA")
+                    config_ai_link.wait_for()
+                    assert config_ai_link.get_attribute("href") == "/config/ia"
+
+                    results["scenarios"]["nic59_syllabus_import_happy"] = {
+                        "status": "PASS",
+                        "initialSummary": summary_text,
+                        "reuploadSummary": reupload_summary,
+                        "reuploadDuplicates": dup_count,
+                        "activityCenterRecorded": True,
+                        "contrastLightH1": t36_light_h1["ratio"],
+                        "contrastDarkH1": t36_dark_h1["ratio"],
+                        "overflowPx": {
+                            "initial": t36_initial_ov,
+                            "review": t36_review_ov,
+                            "roleSearch": t36_role_ov,
+                        },
+                    }
+                    ctx_nic59.close()
+
+                    # 17. NIC-59 matriz de erros (arquivo .txt/.pdf vazio/PDF corrompido/busca por cargo inválida)
+                    ctx_nic59_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic59_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic59-err", "TSE Unificado")
+
+                    page.goto(f"{base_url}/edital/importar", wait_until="networkidle")
+                    page.get_by_role("heading", name="Importar edital").wait_for()
+
+                    pdf_error_cases: dict[str, str] = {}
+                    for case_name, bad_path in (
+                        ("txt_renamed_pdf", fake_txt_pdf_path),
+                        ("empty_pdf", empty_pdf_path),
+                        ("corrupted_pdf", corrupted_pdf_path),
+                    ):
+                        page.locator("#pdf-upload-input").set_input_files(str(bad_path))
+                        page.locator('[role="alert"]').first.wait_for(timeout=15000)
+                        assert page.locator('[role="alert"]').count() == 1, case_name
+                        pdf_error_cases[case_name] = page.locator('[role="alert"]').first.inner_text()
+
+                    page.get_by_role("tab", name="Busca por cargo").click()
+                    page.get_by_role("button", name="Gerar sugestão de edital").click()
+                    page.locator('[role="alert"]').first.wait_for()
+                    assert page.locator('[role="alert"]').count() == 1, "invalid_role_search"
+                    role_error_msg = page.locator('[role="alert"]').first.inner_text()
+
+                    nic59_err_counts = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['subjects', 'topics', 'exam_topic_links'], 'readonly');
+                            const out = {};
+                            let pending = 3;
+                            for (const storeName of ['subjects', 'topics', 'exam_topic_links']) {
+                              const all = tx.objectStore(storeName).getAll();
+                              all.onsuccess = () => {
+                                out[storeName] = all.result.length;
+                                pending -= 1;
+                                if (pending === 0) { db.close(); resolve(out); }
+                              };
+                            }
+                          };
+                        })"""
+                    )
+                    assert nic59_err_counts == {
+                        "subjects": 0,
+                        "topics": 0,
+                        "exam_topic_links": 0,
+                    }, nic59_err_counts
+                    err_ov_nic59 = check_world_overflow(page, "t36_error_matrix")
+                    assert_strict_world_copy(page, "t36_error_matrix")
+
+                    results["scenarios"]["nic59_error_matrix"] = {
+                        "status": "PASS",
+                        "pdfErrors": pdf_error_cases,
+                        "roleSearchError": role_error_msg,
+                        "dbCounts": nic59_err_counts,
+                        "overflowPx": err_ov_nic59,
+                    }
+                    ctx_nic59_err.close()
             finally:
                 browser.close()
     finally:

@@ -22,4 +22,4 @@ Os arquivos vetoriais abaixo em `packages/design-system/src/assets/` são ativos
 
 ## Dependências de código aberto
 
-As bibliotecas JavaScript/TypeScript utilizadas pelo monorepo são gerenciadas via `pnpm` e listadas em `pnpm-lock.yaml`, incluindo React (MIT), Vite (MIT), Tailwind CSS (MIT), Base UI (MIT), TanStack Router (MIT), Zod (MIT), Lucide Icons (ISC), Turborepo (MIT), ESLint (MIT), dependency-cruiser (MIT) e Vitest (MIT).
+As bibliotecas JavaScript/TypeScript utilizadas pelo monorepo são gerenciadas via `pnpm` e listadas em `pnpm-lock.yaml`, incluindo React (MIT), Vite (MIT), Tailwind CSS (MIT), Base UI (MIT), TanStack Router (MIT), Zod (MIT), Lucide Icons (ISC), Turborepo (MIT), ESLint (MIT), dependency-cruiser (MIT), Vitest (MIT) e pdfjs-dist (Apache-2.0, auto-hospedado localmente em Web Worker sem carregamento por CDN).
