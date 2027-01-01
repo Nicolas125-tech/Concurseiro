@@ -1,4 +1,4 @@
-import type { EntityRecord } from '../ports/storage.port';
+import type { EntityId, EntityRecord } from '../ports/storage.port';
 import type { ErrorEntry } from '../error-notebook/error-notebook.types';
 import type { Flashcard, FlashcardDeck } from '../flashcards/flashcards.types';
 import type { MockExamRun } from '../study-engine/mock-exam.types';
@@ -38,8 +38,16 @@ export interface BackupSessionLogRecord extends EntityRecord {
   readonly totalQuestions: number;
   readonly correctQuestions: number;
   readonly subjectQuery: string;
+  readonly subjectId?: EntityId;
   readonly board?: string;
-  readonly mode?: 'standard' | 'express_5min';
+  readonly mode?:
+    | 'standard'
+    | 'express_5min'
+    | 'pomodoro'
+    | 'free_study'
+    | 'free_work'
+    | 'manual_external';
+  readonly focusCategory?: 'study' | 'work';
   readonly durationSeconds?: number;
   readonly durationMinutes?: number;
 }

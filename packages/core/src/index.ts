@@ -23,3 +23,4 @@ export * from './study-plan/index';
 export * from './study-engine/index';
 export * from './error-notebook/index';
 export * from './flashcards/index';
+export * from './focus-timer/index';
