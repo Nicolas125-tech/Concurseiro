@@ -7429,6 +7429,309 @@ def run_suite() -> dict[str, Any]:
                         "questionsTableUntouched": True,
                         "overflowPx": {"empty": empty_ov_n72, "notFound": not_found_ov_n72},
                     }
+
+                    # 44. NIC-77 fluxo feliz, paginação por cursor e isolamento AC-72 em T-23 e T-39
+                    ctx_nic77 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic77.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic77", "TRF-3 Analista")
+
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const baseMs = Date.parse('2027-01-02T12:00:00.000Z');
+                          const baseIso = new Date(baseMs).toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_packages', 'questions', 'subjects', 'topics'], 'readwrite');
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic77', accountId: 'local', createdAt: baseIso, updatedAt: baseIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'direito-administrativo-n77',
+                              name: 'Direito Administrativo', weight: 'high',
+                            });
+                            tx.objectStore('topics').put({
+                              id: 'top-nic77', accountId: 'local', createdAt: baseIso, updatedAt: baseIso,
+                              deletedAt: null, revision: 1, subjectId: 'subj-nic77',
+                              canonicalKey: 'direito-administrativo-n77:licitacoes',
+                              name: 'Licitações', weight: 'high',
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic77-on', accountId: 'local', createdAt: baseIso, updatedAt: baseIso,
+                              deletedAt: null, revision: 1, title: 'TRF-3 Analista 2025', board: 'CEBRASPE',
+                              year: 2025, agency: 'TRF-3', role: 'Analista Judiciário', level: 'superior',
+                              format: 'cebraspe_tf', source: 'pdf_import', enabled: true, isRemovable: true,
+                              questionCount: 24,
+                            });
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic77-off', accountId: 'local', createdAt: baseIso, updatedAt: baseIso,
+                              deletedAt: null, revision: 1, title: 'PF Agente 2022', board: 'FGV',
+                              year: 2022, agency: 'PF', role: 'Agente', level: 'superior',
+                              format: 'multiple_choice_4', source: 'pdf_import', enabled: false, isRemovable: true,
+                              questionCount: 1,
+                            });
+                            const qStore = tx.objectStore('questions');
+                            for (let i = 1; i <= 24; i += 1) {
+                              const iso = new Date(baseMs + i * 1000).toISOString();
+                              const isSpecial = i === 1;
+                              const isChanged = i === 2;
+                              qStore.put({
+                                id: `q-nic77-on-${String(i).padStart(2, '0')}`,
+                                accountId: 'local',
+                                createdAt: iso,
+                                updatedAt: iso,
+                                deletedAt: null,
+                                revision: 1,
+                                examPackageId: 'pkg-nic77-on',
+                                questionNumber: i,
+                                statement: isSpecial
+                                  ? 'Sobre o Termo Exclusivo Cerrado Licitação em prova oficial ativa, julgue o item.'
+                                  : `Questão oficial ${i} de Direito Administrativo para conferência de paginação.`,
+                                alternatives: [
+                                  { letter: 'C_TF', text: 'Certo' },
+                                  { letter: 'E_TF', text: 'Errado' },
+                                ],
+                                officialAnswer: 'C_TF',
+                                answerStatus: isChanged ? 'changed' : 'valid',
+                                board: 'CEBRASPE',
+                                boardKey: 'cebraspe',
+                                year: 2025,
+                                agency: 'TRF-3',
+                                agencyKey: 'trf-3',
+                                role: 'Analista Judiciário',
+                                roleKey: 'analista-judiciario',
+                                subjectId: 'subj-nic77',
+                                topicId: 'top-nic77',
+                                assetIds: [],
+                                contentHash: String(i).padStart(64, 'a'),
+                                canonicalKey: `exam:${String(i).padStart(64, 'a')}`,
+                                origin: 'real_exam',
+                              });
+                            }
+                            qStore.put({
+                              id: 'q-nic77-off-01',
+                              accountId: 'local',
+                              createdAt: baseIso,
+                              updatedAt: baseIso,
+                              deletedAt: null,
+                              revision: 1,
+                              examPackageId: 'pkg-nic77-off',
+                              questionNumber: 1,
+                              statement: 'Termo Exclusivo Cerrado Licitação em prova oficial inativa e anulada.',
+                              alternatives: [
+                                { letter: 'A', text: 'Alfa' },
+                                { letter: 'B', text: 'Beta' },
+                              ],
+                              answerStatus: 'annulled',
+                              board: 'FGV',
+                              boardKey: 'fgv',
+                              year: 2022,
+                              agency: 'PF',
+                              agencyKey: 'pf',
+                              role: 'Agente',
+                              roleKey: 'agente',
+                              assetIds: [],
+                              contentHash: 'c'.repeat(64),
+                              canonicalKey: `exam:${'c'.repeat(64)}`,
+                              origin: 'real_exam',
+                            });
+                            qStore.put({
+                              id: 'q-nic77-dirty-fixation',
+                              accountId: 'local',
+                              createdAt: baseIso,
+                              updatedAt: new Date(baseMs + 999999).toISOString(),
+                              deletedAt: null,
+                              revision: 1,
+                              examPackageId: 'pkg-nic77-on',
+                              questionNumber: 99,
+                              statement: 'Item de fixacao proibido com Termo Exclusivo Cerrado Licitação.',
+                              alternatives: [
+                                { letter: 'C_TF', text: 'Certo' },
+                                { letter: 'E_TF', text: 'Errado' },
+                              ],
+                              officialAnswer: 'C_TF',
+                              answerStatus: 'valid',
+                              board: 'CEBRASPE',
+                              boardKey: 'cebraspe',
+                              year: 2025,
+                              agency: 'TRF-3',
+                              agencyKey: 'trf-3',
+                              role: 'Analista Judiciário',
+                              roleKey: 'analista-judiciario',
+                              assetIds: [],
+                              contentHash: 'd'.repeat(64),
+                              canonicalKey: `exam:${'d'.repeat(64)}`,
+                              origin: 'learning_fixation',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+
+                    # T-23: apenas pacotes ativos e somente origin === 'real_exam' (24 itens, 2 páginas)
+                    page.goto(f"{base_url}/estudar/questoes", wait_until="networkidle")
+                    page.get_by_test_id("question-search-count").wait_for()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('24 questões reais encontradas')"
+                    )
+                    t23_light_h1 = measure_contrast(page, "h1")
+                    assert t23_light_h1["ratio"] >= 4.5, t23_light_h1
+                    t23_ov = check_nic64_overflow(page, "nic77_t23_happy")
+                    assert_strict_world_copy(page, "nic77_t23_happy")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic77_t23_happy")
+                    assert_no_q18_terms(page, "nic77_t23_happy")
+
+                    # Paginação determinística por cursor (Próxima -> Página 2 -> Anterior -> Página 1)
+                    page.get_by_role("button", name="Próxima").click()
+                    page.wait_for_function("() => document.body.innerText.includes('Página 2')")
+                    assert page.get_by_test_id("questions-filter-results").locator("li").count() == 4
+                    page.get_by_role("button", name="Anterior").click()
+                    page.wait_for_function("() => document.body.innerText.includes('Página 1')")
+                    assert page.get_by_test_id("questions-filter-results").locator("li").count() == 20
+
+                    # Busca textual sem acento em T-23 (AC-72: exclui learning_fixation e pacote inativo)
+                    page.get_by_label("Buscar questões reais").fill("termo exclusivo cerrado licitacao")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('1 questão real encontrada')"
+                    )
+                    t23_results_text = page.get_by_test_id("questions-filter-results").inner_text()
+                    assert "prova oficial ativa" in t23_results_text
+                    assert "Item de fixacao proibido" not in t23_results_text
+                    assert "inativa e anulada" not in t23_results_text
+
+                    # Tema escuro WCAG AA em T-23
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(350)
+                    t23_dark_h1 = measure_contrast(page, "h1")
+                    assert t23_dark_h1["ratio"] >= 4.5, t23_dark_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+                    page.wait_for_timeout(200)
+
+                    # T-39: inclui pacotes ativos e inativos (2 reais), mas nunca learning_fixation
+                    page.goto(f"{base_url}/edital/provas", wait_until="networkidle")
+                    page.get_by_test_id("question-search-count").wait_for()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('25 questões reais encontradas')"
+                    )
+                    t39_light_h1 = measure_contrast(page, "h1")
+                    assert t39_light_h1["ratio"] >= 4.5, t39_light_h1
+                    t39_ov = check_nic64_overflow(page, "nic77_t39_happy")
+                    assert_strict_world_copy(page, "nic77_t39_happy")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic77_t39_happy")
+                    assert_no_q18_terms(page, "nic77_t39_happy")
+
+                    page.get_by_label("Buscar questões reais").fill("termo exclusivo cerrado licitacao")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('2 questões reais encontradas')"
+                    )
+                    t39_results_text = page.get_by_test_id("exam-bank-search-results").inner_text()
+                    assert "prova oficial ativa" in t39_results_text
+                    assert "inativa e anulada" in t39_results_text
+                    assert "Item de fixacao proibido" not in t39_results_text
+
+                    # Filtro combinado de status do gabarito = annulled -> 1 questão real
+                    page.get_by_label("Filtrar por status do gabarito").select_option("annulled")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('1 questão real encontrada')"
+                    )
+                    assert "inativa e anulada" in page.get_by_test_id("exam-bank-search-results").inner_text()
+
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(350)
+                    t39_dark_h1 = measure_contrast(page, "h1")
+                    assert t39_dark_h1["ratio"] >= 4.5, t39_dark_h1
+
+                    # 45. NIC-77 matriz obrigatória de Fluxo de Erros em Playwright
+                    # URL corrompida em T-23
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+                    page.goto(
+                        f"{base_url}/estudar/questoes?yearFrom=abc&status=invalido&cursor=$$$",
+                        wait_until="networkidle",
+                    )
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('24 questões reais encontradas')"
+                    )
+                    assert "NaN" not in page.inner_text("body")
+
+                    # Ano inválido em T-23 (yearFrom > yearTo e ano 1800) -> 1 role="alert" único mantendo lista anterior
+                    page.get_by_label("Ano final").fill("2025")
+                    page.get_by_label("Ano inicial").fill("2026")
+                    page.locator('[role="alert"]').wait_for()
+                    assert page.locator('[role="alert"]').count() == 1
+                    assert "24 questões reais encontradas" in page.get_by_test_id("question-search-count").inner_text()
+                    page.get_by_label("Ano inicial").fill("1800")
+                    assert page.locator('[role="alert"]').count() == 1
+                    assert "24 questões reais encontradas" in page.get_by_test_id("question-search-count").inner_text()
+
+                    # Zero resultados calmo G-04 + Limpar filtros + entrada ReDoS literal em T-23
+                    page.get_by_label("Ano inicial").fill("")
+                    page.get_by_label("Ano final").fill("")
+                    page.get_by_label("Buscar questões reais").fill("(a+)+$")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('0 questões reais encontradas')"
+                    )
+                    t23_empty = page.get_by_test_id("questions-filter-empty")
+                    t23_empty.wait_for()
+                    assert t23_empty.locator("img").count() == 1
+                    t23_empty.get_by_role("button", name="Limpar filtros").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('24 questões reais encontradas')"
+                    )
+                    t23_err_ov = check_nic64_overflow(page, "nic77_t23_error")
+
+                    # URL corrompida em T-39
+                    page.goto(f"{base_url}/edital/provas?year=xyz&status=invalido&cursor=$$$", wait_until="networkidle")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('25 questões reais encontradas')"
+                    )
+                    assert "NaN" not in page.inner_text("body")
+
+                    # Ano inválido em T-39
+                    page.get_by_label("Ano inicial").fill("1800")
+                    page.locator('[role="alert"]').wait_for()
+                    assert page.locator('[role="alert"]').count() == 1
+                    assert "25 questões reais encontradas" in page.get_by_test_id("question-search-count").inner_text()
+                    page.get_by_label("Ano inicial").fill("")
+
+                    # Zero resultados calmo G-04 + Limpar filtros em T-39
+                    page.get_by_label("Buscar questões reais").fill("zzzinexistentenic77xxx")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('0 questões reais encontradas')"
+                    )
+                    t39_empty = page.get_by_test_id("exam-bank-search-empty")
+                    t39_empty.wait_for()
+                    assert t39_empty.locator("img").count() == 1
+                    t39_empty.get_by_role("button", name="Limpar filtros").click()
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('25 questões reais encontradas')"
+                    )
+                    t39_err_ov = check_nic64_overflow(page, "nic77_t39_error")
+                    assert_strict_world_copy(page, "nic77_error_matrix")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic77_error_matrix")
+                    assert_no_q18_terms(page, "nic77_error_matrix")
+
+                    ctx_nic77.close()
+
+                    results["scenarios"]["nic77_question_search_happy_and_ac72"] = {
+                        "status": "PASS",
+                        "t23EnabledOnlyAndAc72Verified": True,
+                        "t23CursorPaginationVerified": True,
+                        "t39AllPackagesAndAc72Verified": True,
+                        "combinedStatusFilterVerified": True,
+                        "contrastT23LightDark": [t23_light_h1["ratio"], t23_dark_h1["ratio"]],
+                        "contrastT39LightDark": [t39_light_h1["ratio"], t39_dark_h1["ratio"]],
+                        "overflowPx": {"t23": t23_ov, "t39": t39_ov},
+                    }
+                    results["scenarios"]["nic77_question_search_error_matrix"] = {
+                        "status": "PASS",
+                        "corruptedUrlsRecoveredWithoutNaN": True,
+                        "invalidYearSingleAlertPreservedList": True,
+                        "redosLiteralSearchInstant": True,
+                        "calmEmptyStateAndClearFiltersVerified": True,
+                        "overflowPx": {"t23Error": t23_err_ov, "t39Error": t39_err_ov},
+                    }
             finally:
                 browser.close()
     finally:
