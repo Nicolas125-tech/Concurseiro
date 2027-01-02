@@ -7732,6 +7732,355 @@ def run_suite() -> dict[str, Any]:
                         "calmEmptyStateAndClearFiltersVerified": True,
                         "overflowPx": {"t23Error": t23_err_ov, "t39Error": t39_err_ov},
                     }
+
+                    # 46 & 47. NIC-78 matriz obrigatória de Fluxo de Erros + fluxo feliz e reenvio em T-39
+                    def count_nic78_stores(target_page: Page) -> dict[str, int]:
+                        return target_page.evaluate(
+                            """() => new Promise((resolve, reject) => {
+                              const req = indexedDB.open('guara_local_db');
+                              req.onerror = () => reject(req.error);
+                              req.onsuccess = () => {
+                                const db = req.result;
+                                const tx = db.transaction(['exam_packages', 'questions', 'activities'], 'readonly');
+                                const out = {};
+                                let pending = 3;
+                                for (const name of ['exam_packages', 'questions', 'activities']) {
+                                  const countReq = tx.objectStore(name).count();
+                                  countReq.onsuccess = () => {
+                                    out[name] = countReq.result;
+                                    pending -= 1;
+                                    if (pending === 0) {
+                                      db.close();
+                                      resolve(out);
+                                    }
+                                  };
+                                  countReq.onerror = () => { db.close(); reject(countReq.error); };
+                                }
+                              };
+                            })"""
+                        )
+
+                    ctx_nic78 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic78.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic78", "TRF-3 Analista")
+
+                    seeded_stmt = (
+                        "A competência administrativa é irrenunciável salvo delegação legal."
+                    )
+                    page.evaluate(
+                        """(stmt) => new Promise((resolve, reject) => {
+                          const iso = '2027-01-02T14:00:00.000Z';
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['exam_packages', 'questions'], 'readwrite');
+                            tx.objectStore('exam_packages').put({
+                              id: 'pkg-nic78-seed',
+                              accountId: 'local',
+                              createdAt: iso,
+                              updatedAt: iso,
+                              deletedAt: null,
+                              revision: 1,
+                              title: 'PF Agente 2024',
+                              board: 'CEBRASPE',
+                              year: 2024,
+                              agency: 'PF',
+                              role: 'Agente',
+                              level: 'superior',
+                              format: 'cebraspe_tf',
+                              source: 'manual',
+                              enabled: true,
+                              isRemovable: true,
+                              questionCount: 1,
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-nic78-seed-01',
+                              accountId: 'local',
+                              createdAt: iso,
+                              updatedAt: iso,
+                              deletedAt: null,
+                              revision: 1,
+                              examPackageId: 'pkg-nic78-seed',
+                              questionNumber: 1,
+                              statement: stmt,
+                              alternatives: [
+                                { letter: 'C_TF', text: 'Certo' },
+                                { letter: 'E_TF', text: 'Errado' },
+                              ],
+                              officialAnswer: 'C_TF',
+                              answerStatus: 'valid',
+                              board: 'CEBRASPE',
+                              boardKey: 'cebraspe',
+                              year: 2024,
+                              agency: 'PF',
+                              agencyKey: 'pf',
+                              role: 'Agente',
+                              roleKey: 'agente',
+                              assetIds: [],
+                              contentHash: 'e'.repeat(64),
+                              canonicalKey: `exam:${'e'.repeat(64)}`,
+                              origin: 'real_exam',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })""",
+                        seeded_stmt,
+                    )
+
+                    page.goto(f"{base_url}/edital/provas", wait_until="networkidle")
+                    page.get_by_role("button", name="Importar lote (JSON/CSV)").wait_for()
+                    initial_counts = count_nic78_stores(page)
+                    assert initial_counts["exam_packages"] == 1, initial_counts
+                    assert initial_counts["questions"] == 1, initial_counts
+                    assert initial_counts["activities"] == 0, initial_counts
+
+                    page.get_by_role("button", name="Importar lote (JSON/CSV)").click()
+                    dialog = page.get_by_role("dialog")
+                    dialog.get_by_role("heading", name="Importar lote (JSON/CSV)").wait_for()
+                    file_input = dialog.get_by_label("Arquivo JSON ou CSV")
+
+                    with tempfile.TemporaryDirectory() as tmp_dir:
+                        tmp_path = Path(tmp_dir)
+                        empty_json = tmp_path / "vazio.json"
+                        empty_json.write_bytes(b"")
+                        invalid_ext = tmp_path / "notas.txt"
+                        invalid_ext.write_text("conteudo invalido", encoding="utf-8")
+                        malformed_json = tmp_path / "quebrado.json"
+                        malformed_json.write_text("{json quebrado", encoding="utf-8")
+                        over_500_json = tmp_path / "acima-500.json"
+                        over_500_items = [
+                            {
+                                "board": "FGV",
+                                "agency": "TRF-3",
+                                "role": "Analista",
+                                "year": 2025,
+                                "format": "cebraspe_tf",
+                                "officialAnswer": "C_TF",
+                                "statement": f"Questão {i + 1} excedendo limite do lote.",
+                            }
+                            for i in range(501)
+                        ]
+                        over_500_json.write_text(
+                            json.dumps(over_500_items, ensure_ascii=False),
+                            encoding="utf-8",
+                        )
+                        over_5mb_json = tmp_path / "acima-5mb.json"
+                        over_5mb_json.write_bytes(b" " * (5 * 1024 * 1024 + 32))
+
+                        # 1a. Arquivo vazio
+                        file_input.set_input_files(str(empty_json))
+                        dialog.locator('[role="alert"]').wait_for()
+                        assert dialog.locator('[role="alert"]').count() == 1
+                        assert file_input.input_value() == ""
+
+                        # 1b. Extensão inválida
+                        file_input.set_input_files(str(invalid_ext))
+                        dialog.locator('[role="alert"]').wait_for()
+                        assert dialog.locator('[role="alert"]').count() == 1
+                        assert file_input.input_value() == ""
+
+                        # 1c. Arquivo JSON malformado
+                        file_input.set_input_files(str(malformed_json))
+                        dialog.get_by_role("button", name="Gerar prévia").click()
+                        dialog.locator('[role="alert"]').wait_for()
+                        assert dialog.locator('[role="alert"]').count() == 1
+                        assert file_input.input_value() == ""
+
+                        # 1d. Textarea JSON malformado
+                        dialog.get_by_label("Conteúdo JSON ou CSV").fill("{invalido")
+                        dialog.get_by_role("button", name="Gerar prévia").click()
+                        dialog.locator('[role="alert"]').wait_for()
+                        assert dialog.locator('[role="alert"]').count() == 1
+                        dialog.get_by_label("Conteúdo JSON ou CSV").fill("")
+
+                        # 2a. > 500 itens
+                        file_input.set_input_files(str(over_500_json))
+                        dialog.get_by_role("button", name="Gerar prévia").click()
+                        dialog.locator('[role="alert"]').wait_for()
+                        assert dialog.locator('[role="alert"]').count() == 1
+                        assert "500" in dialog.locator('[role="alert"]').inner_text()
+                        assert file_input.input_value() == ""
+
+                        # 2b. > 5 MB
+                        file_input.set_input_files(str(over_5mb_json))
+                        dialog.locator('[role="alert"]').wait_for()
+                        assert dialog.locator('[role="alert"]').count() == 1
+                        assert "5 MB" in dialog.locator('[role="alert"]').inner_text()
+                        assert file_input.input_value() == ""
+
+                    after_error_counts = count_nic78_stores(page)
+                    assert after_error_counts == initial_counts, (initial_counts, after_error_counts)
+                    assert_strict_world_copy(page, "nic78_error_matrix")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic78_error_matrix")
+                    assert_no_q18_terms(page, "nic78_error_matrix")
+                    results["scenarios"]["nic78_batch_import_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyAndExtensionAndMalformedRejectedSingleAlert": True,
+                        "over500AndOver5MbRejectedSingleAlert": True,
+                        "fileInputClearedAfterErrors": True,
+                        "zeroWritesConfirmed": True,
+                    }
+
+                    # 3. Lote misto (nova + duplicata alias CESPE->CEBRASPE + learning_fixation + XSS)
+                    new_batch_item = {
+                        "board": "CESPE/UnB",
+                        "agency": "TRF-3",
+                        "role": "Analista Judiciário",
+                        "year": 2025,
+                        "subject": "Direito Administrativo",
+                        "topic": "Atos Administrativos",
+                        "format": "cebraspe_tf",
+                        "officialAnswer": "C_TF",
+                        "answerStatus": "valid",
+                        "origin": "real_exam",
+                        "statement": (
+                            "O princípio da autotutela permite à administração rever atos ilegais em lote."
+                        ),
+                    }
+                    mixed_batch = [
+                        new_batch_item,
+                        {
+                            "board": "CESPE",
+                            "agency": "PF",
+                            "role": "Agente",
+                            "year": 2024,
+                            "format": "cebraspe_tf",
+                            "officialAnswer": "C_TF",
+                            "answerStatus": "valid",
+                            "origin": "real_exam",
+                            "statement": seeded_stmt,
+                        },
+                        {
+                            "board": "FGV",
+                            "agency": "TCU",
+                            "role": "Auditor",
+                            "year": 2025,
+                            "format": "cebraspe_tf",
+                            "officialAnswer": "C_TF",
+                            "answerStatus": "valid",
+                            "origin": "learning_fixation",
+                            "statement": "Exercício de fixação proibido no banco real.",
+                        },
+                        {
+                            "board": "FGV",
+                            "agency": "TRF-3",
+                            "role": "Analista Judiciário",
+                            "year": 2025,
+                            "format": "cebraspe_tf",
+                            "officialAnswer": "C_TF",
+                            "answerStatus": "valid",
+                            "origin": "real_exam",
+                            "statement": "<script>window.__guaraXss = true</script>",
+                        },
+                    ]
+                    dialog.get_by_label("Conteúdo JSON ou CSV").fill(
+                        json.dumps(mixed_batch, ensure_ascii=False)
+                    )
+                    dialog.get_by_role("button", name="Gerar prévia").click()
+                    preview_summary = dialog.get_by_test_id("batch-import-preview-summary")
+                    preview_summary.wait_for()
+                    assert "1 nova · 1 duplicada ignorada · 2 inválidas" in preview_summary.inner_text()
+                    dialog_text = dialog.inner_text()
+                    assert "CESPE/UnB → CEBRASPE" in dialog_text
+                    assert "CESPE → CEBRASPE" in dialog_text
+                    assert page.evaluate("window.__guaraXss === undefined") is True
+                    assert dialog.locator("script").count() == 0
+
+                    # Zero gravações durante previewOnly: true
+                    preview_counts = count_nic78_stores(page)
+                    assert preview_counts == initial_counts, (initial_counts, preview_counts)
+
+                    # WCAG 2.2 AA claro/escuro e overflow 0 px com prévia aberta
+                    nic78_light_h2 = measure_contrast(page, '[role="dialog"] h2')
+                    assert (nic78_light_h2["ratio"] or 0) >= 4.5, nic78_light_h2
+                    nic78_preview_ov = check_nic64_overflow(page, "nic78_preview_light")
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(350)
+                    nic78_dark_h2 = measure_contrast(page, '[role="dialog"] h2')
+                    assert (nic78_dark_h2["ratio"] or 0) >= 4.5, nic78_dark_h2
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+                    page.wait_for_timeout(200)
+                    assert_strict_world_copy(page, "nic78_preview")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic78_preview")
+                    assert_no_q18_terms(page, "nic78_preview")
+
+                    # Confirmação explícita (grava somente 1 real válida + G-03 + invalida busca)
+                    dialog.get_by_role("button", name="Confirmar importação (1)").click()
+                    result_el = dialog.get_by_test_id("batch-import-result")
+                    result_el.wait_for()
+                    assert "1 questão adicionada · 1 duplicada ignorada" in result_el.inner_text()
+                    dialog.get_by_role("button", name="Concluir").click()
+                    dialog.wait_for(state="hidden")
+
+                    after_commit_counts = count_nic78_stores(page)
+                    assert after_commit_counts["questions"] == 2, after_commit_counts
+                    assert after_commit_counts["activities"] == 1, after_commit_counts
+                    origins_and_activities = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['questions', 'activities'], 'readonly');
+                            const qReq = tx.objectStore('questions').getAll();
+                            const aReq = tx.objectStore('activities').getAll();
+                            let done = 0;
+                            const data = {};
+                            const finish = () => {
+                              done += 1;
+                              if (done === 2) { db.close(); resolve(data); }
+                            };
+                            qReq.onsuccess = () => { data.questions = qReq.result; finish(); };
+                            aReq.onsuccess = () => { data.activities = aReq.result; finish(); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    assert all(q["origin"] == "real_exam" for q in origins_and_activities["questions"])
+                    assert origins_and_activities["activities"][0]["label"] == "Importação de lote"
+                    assert origins_and_activities["activities"][0]["status"] == "completed"
+
+                    # Busca T-39 reflete imediatamente a nova questão real
+                    page.get_by_label("Buscar questões reais").fill("autotutela")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"question-search-count\"]')?.textContent?.includes('1 questão real encontrada')"
+                    )
+                    assert "atos ilegais em lote" in page.get_by_test_id("exam-bank-search-results").inner_text()
+                    assert "Exercício de fixação proibido" not in page.inner_text("body")
+                    assert page.evaluate("window.__guaraXss === undefined") is True
+
+                    # 4. Reenvio do mesmo lote -> 0 novas e botão desabilitado
+                    page.get_by_role("button", name="Importar lote (JSON/CSV)").click()
+                    dialog = page.get_by_role("dialog")
+                    dialog.get_by_label("Conteúdo JSON ou CSV").fill(
+                        json.dumps([new_batch_item], ensure_ascii=False)
+                    )
+                    dialog.get_by_role("button", name="Gerar prévia").click()
+                    resubmit_summary = dialog.get_by_test_id("batch-import-preview-summary")
+                    resubmit_summary.wait_for()
+                    assert "0 novas · 1 duplicada ignorada · 0 inválidas" in resubmit_summary.inner_text()
+                    assert dialog.get_by_role("button", name="Confirmar importação (0)").is_disabled()
+                    dialog.get_by_role("button", name="Cancelar").click()
+                    dialog.wait_for(state="hidden")
+
+                    assert count_nic78_stores(page)["questions"] == 2
+                    ctx_nic78.close()
+
+                    results["scenarios"]["nic78_batch_import_happy_and_resubmit"] = {
+                        "status": "PASS",
+                        "mixedBatchCountsAndAliasVerified": True,
+                        "xssNotExecuted": True,
+                        "zeroWritesDuringPreview": True,
+                        "activityLoggedInG03": True,
+                        "searchInvalidatedAndUpdated": True,
+                        "resubmitDisabledWithZeroNew": True,
+                        "contrastDialogLightDark": [nic78_light_h2["ratio"], nic78_dark_h2["ratio"]],
+                        "overflowPx": nic78_preview_ov,
+                    }
             finally:
                 browser.close()
     finally:
