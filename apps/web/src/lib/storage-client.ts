@@ -24,6 +24,7 @@ import {
   type QuestionReport,
   type QuickLogParsed,
   type StudyBlock,
+  type TaxonomyAlias,
   type TopicMasteryState,
   type UserProfileLocal,
   type WipeLocalDataResult,
@@ -387,6 +388,13 @@ export async function listLearningProgress(
   return storage.list<TopicMasteryState>('learning_progress', { accountId });
 }
 
+export async function listTaxonomyAliases(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly TaxonomyAlias[]> {
+  return storage.list<TaxonomyAlias>('taxonomy_aliases', { accountId });
+}
+
 export async function collectBackupSnapshot(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
@@ -406,6 +414,7 @@ export async function collectBackupSnapshot(
     flashcards,
     learningLessonCache,
     learningProgress,
+    taxonomyAliases,
   ] = await Promise.all([
     getUserProfile(storage, accountId),
     listExamProfiles(storage, accountId),
@@ -420,6 +429,7 @@ export async function collectBackupSnapshot(
     listFlashcards(storage, accountId),
     listLearningLessonCache(storage, accountId),
     listLearningProgress(storage, accountId),
+    listTaxonomyAliases(storage, accountId),
   ]);
 
   return {
@@ -436,6 +446,7 @@ export async function collectBackupSnapshot(
     ...(flashcards.length > 0 ? { flashcards } : {}),
     ...(learningLessonCache.length > 0 ? { learningLessonCache } : {}),
     ...(learningProgress.length > 0 ? { learningProgress } : {}),
+    ...(taxonomyAliases.length > 0 ? { taxonomy_aliases: taxonomyAliases } : {}),
     ...(appearance ? { appearance } : {}),
   };
 }
@@ -560,6 +571,14 @@ export async function applyBackupImport(
       accountId,
     }));
     await storage.putMany('learning_progress', scopedProgress);
+  }
+
+  if (preview.newRecords.taxonomy_aliases.length > 0) {
+    const scopedAliases = preview.newRecords.taxonomy_aliases.map((alias) => ({
+      ...alias,
+      accountId,
+    }));
+    await storage.putMany('taxonomy_aliases', scopedAliases);
   }
 
   if (preview.envelope.data.appearance && applyAppearanceFn) {

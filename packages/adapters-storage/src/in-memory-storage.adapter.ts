@@ -13,6 +13,7 @@ import type {
 import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
+  extractAliasKey,
   extractCacheKey,
   extractCanonicalKey,
   extractContentHash,
@@ -20,6 +21,7 @@ import {
   extractObjectKey,
   extractSettingKey,
   extractTaskKey,
+  extractTaxonomyDimension,
   extractTopicId,
 } from './migrations';
 import {
@@ -255,6 +257,24 @@ export class InMemoryStorageAdapter implements StoragePort {
           if (
             existing.accountId === record.accountId &&
             extractTopicId(existing) === topicId
+          ) {
+            const merged = { ...record, id: existing.id };
+            table.set(existing.id, merged);
+            return { ...merged } as T;
+          }
+        }
+      }
+    }
+
+    if (name === 'taxonomy_aliases') {
+      const dimension = extractTaxonomyDimension(record);
+      const aliasKey = extractAliasKey(record);
+      if (dimension && aliasKey) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractTaxonomyDimension(existing) === dimension &&
+            extractAliasKey(existing) === aliasKey
           ) {
             const merged = { ...record, id: existing.id };
             table.set(existing.id, merged);

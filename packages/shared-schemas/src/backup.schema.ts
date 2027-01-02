@@ -17,6 +17,7 @@ import { ErrorEntrySchema } from './error-notebook.schema';
 import { FlashcardDeckSchema, FlashcardSchema } from './flashcards.schema';
 import { GamificationCivilDateSchema, XpSourceSchema } from './gamification.schema';
 import { MicroLessonSchema, TopicMasteryStateSchema } from './learning-mode.schema';
+import { TaxonomyAliasSchema } from './question-bank.schema';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -174,6 +175,7 @@ export const GuaraBackupDataSchema = z
     flashcards: z.array(FlashcardSchema).optional(),
     learningLessonCache: z.array(MicroLessonSchema).optional(),
     learningProgress: z.array(TopicMasteryStateSchema).optional(),
+    taxonomy_aliases: z.array(TaxonomyAliasSchema).optional(),
     appearance: BackupAppearanceSchema.optional(),
   })
   .strict();

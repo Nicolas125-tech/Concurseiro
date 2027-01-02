@@ -290,6 +290,22 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
             })),
           }
         : {}),
+      ...(dto.data.taxonomy_aliases
+        ? {
+            taxonomy_aliases: dto.data.taxonomy_aliases.map((alias) => ({
+              id: alias.id,
+              accountId: alias.accountId,
+              createdAt: alias.createdAt,
+              updatedAt: alias.updatedAt,
+              ...(alias.deletedAt !== undefined ? { deletedAt: alias.deletedAt } : {}),
+              revision: alias.revision,
+              dimension: alias.dimension,
+              aliasKey: alias.aliasKey,
+              canonicalKey: alias.canonicalKey,
+              displayLabel: alias.displayLabel,
+            })),
+          }
+        : {}),
       ...(dto.data.appearance
         ? { appearance: toCoreAppearance(dto.data.appearance) }
         : {}),
@@ -416,6 +432,7 @@ export function DataBackupSettingsPage({
           ? { learningLessonCache: existing.learningLessonCache }
           : {}),
         ...(existing.learningProgress ? { learningProgress: existing.learningProgress } : {}),
+        ...(existing.taxonomy_aliases ? { taxonomy_aliases: existing.taxonomy_aliases } : {}),
       });
 
       setPreview(computedPreview);
@@ -666,6 +683,22 @@ export function DataBackupSettingsPage({
                       {preview.flashcards.duplicateItems}
                     </span>{' '}
                     duplicados
+                  </dd>
+                </div>
+              ) : null}
+              {preview.taxonomy_aliases.newItems > 0 ||
+              preview.taxonomy_aliases.duplicateItems > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 py-2">
+                  <dt className="text-muted-foreground">Equivalências de taxonomia</dt>
+                  <dd className="font-mono tabular text-foreground">
+                    <span data-testid="preview-taxonomy-aliases-new">
+                      {preview.taxonomy_aliases.newItems}
+                    </span>{' '}
+                    novas ·{' '}
+                    <span data-testid="preview-taxonomy-aliases-dup">
+                      {preview.taxonomy_aliases.duplicateItems}
+                    </span>{' '}
+                    duplicadas
                   </dd>
                 </div>
               ) : null}

@@ -231,4 +231,62 @@ describe('backup-import-preview', () => {
     expect(preview.newRecords.learningLessonCache).toEqual([]);
     expect(preview.newRecords.learningProgress.map((p) => p.id)).toEqual(['lp-1']);
   });
+
+  it('valida taxonomy_aliases opcional no backup C-08 e deduplica por dimension+aliasKey', async () => {
+    const existingAlias = {
+      id: 'alias-existing',
+      accountId: 'local',
+      createdAt: NOW,
+      updatedAt: NOW,
+      deletedAt: null,
+      revision: 1,
+      dimension: 'board' as const,
+      aliasKey: 'cespe-unb',
+      canonicalKey: 'cebraspe',
+      displayLabel: 'CEBRASPE',
+    };
+    const dupAlias = {
+      ...existingAlias,
+      id: 'alias-dup-key',
+    };
+    const freshAlias = {
+      ...existingAlias,
+      id: 'alias-fresh',
+      dimension: 'agency' as const,
+      aliasKey: 'tribunal-regional-federal-da-3a-regiao',
+      canonicalKey: 'trf-3',
+      displayLabel: 'TRF-3',
+    };
+    const invalidAlias = {
+      ...existingAlias,
+      id: 'alias-bad',
+      dimension: 'invalid' as unknown as 'board',
+    };
+
+    const envelope = await exportBackupEnvelope({
+      exportedAt: NOW,
+      data: {
+        profile: null,
+        examProfiles: [],
+        sessionLogs: [],
+        xpEvents: [],
+        taxonomy_aliases: [dupAlias, freshAlias, invalidAlias],
+      },
+    });
+
+    const preview = await computeBackupImportPreview(envelope, {
+      profile: null,
+      examProfiles: [],
+      sessionLogs: [],
+      xpEvents: [],
+      taxonomy_aliases: [existingAlias],
+    });
+
+    expect(preview.taxonomy_aliases).toEqual({
+      newItems: 1,
+      duplicateItems: 1,
+      invalidItems: 1,
+    });
+    expect(preview.newRecords.taxonomy_aliases.map((item) => item.id)).toEqual(['alias-fresh']);
+  });
 });

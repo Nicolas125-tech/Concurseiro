@@ -199,6 +199,22 @@ export function extractTopicId(record: EntityRecord): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+export function extractTaxonomyDimension(record: EntityRecord): string | null {
+  if (!('dimension' in record)) {
+    return null;
+  }
+  const value = record.dimension;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+export function extractAliasKey(record: EntityRecord): string | null {
+  if (!('aliasKey' in record)) {
+    return null;
+  }
+  const value = record.aliasKey;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
 const PROVIDER_SECRET_FIELD_REGEX =
   /^(api[_-]?key|secret|token|password|senha|authorization|bearer|credential|private[_-]?key)$/i;
 

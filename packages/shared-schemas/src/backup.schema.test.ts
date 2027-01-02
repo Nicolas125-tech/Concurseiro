@@ -243,4 +243,31 @@ describe('shared-schemas: profile-settings e backup', () => {
     const validResult = parseAndValidateBackupJson(JSON.stringify(buildValidEnvelope()));
     expect(validResult.ok).toBe(true);
   });
+
+  it('aceita taxonomy_aliases opcional no backup C-08 mantendo compatibilidade com backups v13', () => {
+    const base = buildValidEnvelope();
+    expect(BackupEnvelopeSchema.safeParse(base).success).toBe(true);
+
+    const withAliases = {
+      ...base,
+      data: {
+        ...base.data,
+        taxonomy_aliases: [
+          {
+            id: 'alias-cespe',
+            accountId: 'local',
+            createdAt: VALID_TIMESTAMP,
+            updatedAt: VALID_TIMESTAMP,
+            deletedAt: null,
+            revision: 1,
+            dimension: 'board',
+            aliasKey: 'cespe-unb',
+            canonicalKey: 'cebraspe',
+            displayLabel: 'CEBRASPE',
+          },
+        ],
+      },
+    };
+    expect(BackupEnvelopeSchema.safeParse(withAliases).success).toBe(true);
+  });
 });

@@ -7,6 +7,7 @@ import {
   STORAGE_SCHEMA_VERSION,
   V12_STORE_DEFINITIONS,
   V13_STORE_DEFINITIONS,
+  V14_STORE_DEFINITIONS,
   getPreMigrationSnapshotName,
   readPreMigrationSnapshot,
 } from './index';
@@ -758,6 +759,50 @@ function runStorageContractSuite(
       expect(await storage.list('learning_progress', { accountId: 'local' })).toHaveLength(0);
       expect(await storage.list('learning_lesson_cache', { accountId: 'acc-2' })).toHaveLength(1);
       expect(await storage.list('learning_progress', { accountId: 'acc-2' })).toHaveLength(1);
+    });
+
+    it('isola taxonomy_aliases por &[accountId+dimension+aliasKey] sem colisão entre contas', async () => {
+      const storage = setup();
+      const a1 = await storage.put('taxonomy_aliases', {
+        ...makeSubject('ta-local-1', 'local'),
+        dimension: 'board',
+        aliasKey: 'cespe-unb',
+        canonicalKey: 'cebraspe',
+        displayLabel: 'CEBRASPE',
+      });
+      const a1Dup = await storage.put('taxonomy_aliases', {
+        ...makeSubject('ta-local-2', 'local', LATER_TIME),
+        dimension: 'board',
+        aliasKey: 'cespe-unb',
+        canonicalKey: 'cebraspe',
+        displayLabel: 'CEBRASPE Oficial',
+      });
+      expect(a1Dup.id).toBe(a1.id);
+      expect((a1Dup as { displayLabel?: string }).displayLabel).toBe('CEBRASPE Oficial');
+
+      const aSameAliasOtherDim = await storage.put('taxonomy_aliases', {
+        ...makeSubject('ta-local-dim', 'local'),
+        dimension: 'agency',
+        aliasKey: 'cespe-unb',
+        canonicalKey: 'cebraspe',
+        displayLabel: 'Órgão',
+      });
+      expect(aSameAliasOtherDim.id).not.toBe(a1.id);
+
+      const aAcc2 = await storage.put('taxonomy_aliases', {
+        ...makeSubject('ta-acc2-1', 'acc-2'),
+        dimension: 'board',
+        aliasKey: 'cespe-unb',
+        canonicalKey: 'banca-custom',
+        displayLabel: 'Banca Custom',
+      });
+      expect(aAcc2.id).not.toBe(a1.id);
+      expect(await storage.list('taxonomy_aliases', { accountId: 'local' })).toHaveLength(2);
+      expect(await storage.list('taxonomy_aliases', { accountId: 'acc-2' })).toHaveLength(1);
+
+      await storage.clearAccountData('local');
+      expect(await storage.list('taxonomy_aliases', { accountId: 'local' })).toHaveLength(0);
+      expect(await storage.list('taxonomy_aliases', { accountId: 'acc-2' })).toHaveLength(1);
     });
   });
 }
@@ -1682,7 +1727,6 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
       targetVersion: 13,
     });
     const migrations = await v13.getAppliedMigrations();
-    expect(STORAGE_SCHEMA_VERSION).toBe(13);
     expect(V13_STORE_DEFINITIONS.learning_lesson_cache).toBe(
       'id, accountId, &[accountId+cacheKey], [accountId+topicId], [accountId+kind], createdAt',
     );
@@ -1773,5 +1817,83 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
     await v13.close();
     await v13.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v14 ao evoluir v13 para v14, faz backfill de *Key em questions e cria taxonomy_aliases', async () => {
+    const dbName = `guara_snap_v14_${Date.now()}`;
+    const v13 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 13,
+    });
+    const originalHash = 'd'.repeat(64);
+    await v13.put('questions', {
+      ...makeSubject('q-v13-keep', 'local'),
+      examPackageId: 'pkg-v13',
+      statement: 'A publicidade é princípio expresso.',
+      alternatives: [],
+      answerStatus: 'valid',
+      board: 'CESPE/UnB',
+      year: 2025,
+      agency: 'Tribunal Regional Federal da 3ª Região',
+      role: 'Analista Judiciário',
+      assetIds: [],
+      contentHash: originalHash,
+      origin: 'real_exam',
+    });
+    await v13.put('learning_progress', {
+      ...makeSubject('lp-v13-keep', 'local'),
+      topicId: 'top-limpe',
+      subjectId: 'subj-adm',
+      masteryLevel: 'practicing',
+      completedLessonsCount: 1,
+      firstTryAccuracyPercent: 75,
+    });
+    await v13.close();
+
+    const v14 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 14,
+    });
+    expect(STORAGE_SCHEMA_VERSION).toBe(14);
+    expect(V14_STORE_DEFINITIONS.questions).toContain('[accountId+boardKey+year]');
+    expect(V14_STORE_DEFINITIONS.questions).toContain('[accountId+agencyKey]');
+    expect(V14_STORE_DEFINITIONS.questions).toContain('[accountId+roleKey]');
+    expect(V14_STORE_DEFINITIONS.questions).toContain('[accountId+answerStatus]');
+    expect(V14_STORE_DEFINITIONS.questions).toContain('[accountId+subjectKey+topicKey]');
+    expect(V14_STORE_DEFINITIONS.taxonomy_aliases).toBe(
+      'id, accountId, &[accountId+dimension+aliasKey], [accountId+dimension+canonicalKey], updatedAt',
+    );
+    expect(V14_STORE_DEFINITIONS.taxonomy_aliases).not.toMatch(/(?<!\+)&aliasKey/);
+
+    const migrations = await v14.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 14)).toBe(true);
+
+    const snapshotName = getPreMigrationSnapshotName(14);
+    expect(snapshotName).toBe('guara_pre_migration_v14');
+    const snapshot = await readPreMigrationSnapshot(14, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(13);
+    expect(snapshot?.toVersion).toBe(14);
+    expect(snapshot?.tables.questions).toHaveLength(1);
+    expect(snapshot?.tables.learning_progress).toHaveLength(1);
+
+    const keptQuestion = await v14.getById<EntityRecord & Record<string, unknown>>(
+      'questions',
+      'local',
+      'q-v13-keep',
+    );
+    expect(keptQuestion).not.toBeNull();
+    expect(keptQuestion?.contentHash).toBe(originalHash);
+    expect(keptQuestion?.boardKey).toBe('cebraspe');
+    expect(keptQuestion?.agencyKey).toBe('trf-3');
+    expect(keptQuestion?.roleKey).toBe('analista-judiciario');
+    expect(await v14.getById('learning_progress', 'local', 'lp-v13-keep')).not.toBeNull();
+
+    await v14.close();
+    await v14.deleteDatabase();
   });
 });

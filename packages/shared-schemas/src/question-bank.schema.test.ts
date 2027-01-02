@@ -3,7 +3,9 @@ import {
   ManualQuestionFormSchema,
   OfficialQuestionMetadataSchema,
   QuestionAssetSchema,
+  QuestionBatchItemSchema,
   QuestionSchema,
+  TaxonomyAliasSchema,
   parseAiQuestionsJson,
 } from './question-bank.schema';
 
@@ -138,5 +140,93 @@ describe('question-bank.schema', () => {
 
     const invalid = parseAiQuestionsJson('não é json');
     expect(invalid.ok).toBe(false);
+  });
+
+  it('estende QuestionSchema com chaves *Key opcionais e valida TaxonomyAliasSchema e QuestionBatchItemSchema', () => {
+    const withKeys = QuestionSchema.safeParse({
+      id: '11111111-1111-4111-8111-111111111111',
+      accountId: 'local',
+      createdAt: '2026-12-31T20:00:00.000Z',
+      updatedAt: '2026-12-31T20:00:00.000Z',
+      revision: 1,
+      examPackageId: '22222222-2222-4222-8222-222222222222',
+      statement: 'Enunciado válido',
+      alternatives: [],
+      answerStatus: 'annulled',
+      board: 'CEBRASPE',
+      boardKey: 'cebraspe',
+      year: 2025,
+      agency: 'TRF-3',
+      agencyKey: 'trf-3',
+      role: 'Analista Judiciário',
+      roleKey: 'analista-judiciario',
+      subjectKey: 'direito-administrativo',
+      topicKey: 'atos-administrativos',
+      assetIds: [],
+      contentHash: 'a'.repeat(64),
+      origin: 'real_exam',
+    });
+    expect(withKeys.success).toBe(true);
+
+    const aliasOk = TaxonomyAliasSchema.safeParse({
+      id: 'alias-cespe-1',
+      accountId: 'local',
+      createdAt: '2027-01-02T12:00:00.000Z',
+      updatedAt: '2027-01-02T12:00:00.000Z',
+      revision: 1,
+      dimension: 'board',
+      aliasKey: 'cespe-unb',
+      canonicalKey: 'cebraspe',
+      displayLabel: 'CEBRASPE',
+    });
+    expect(aliasOk.success).toBe(true);
+
+    const aliasBad = TaxonomyAliasSchema.safeParse({
+      id: 'alias-bad',
+      accountId: 'local',
+      createdAt: '2027-01-02T12:00:00.000Z',
+      updatedAt: '2027-01-02T12:00:00.000Z',
+      revision: 1,
+      dimension: 'unknown',
+      aliasKey: 'x',
+      canonicalKey: 'y',
+      displayLabel: 'Z',
+    });
+    expect(aliasBad.success).toBe(false);
+
+    expect(
+      QuestionBatchItemSchema.safeParse({
+        statement: 'Questão real importada em lote.',
+        board: 'FGV',
+        agency: 'TCU',
+        role: 'Auditor',
+        year: 2025,
+        officialAnswer: 'A',
+        origin: 'real_exam',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      QuestionBatchItemSchema.safeParse({
+        statement: 'Exercício de fixação proibido.',
+        board: 'FGV',
+        agency: 'TCU',
+        role: 'Auditor',
+        year: 2025,
+        officialAnswer: 'A',
+        origin: 'learning_fixation',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      QuestionBatchItemSchema.safeParse({
+        statement: '<script>alert(1)</script>',
+        board: 'FGV',
+        agency: 'TCU',
+        role: 'Auditor',
+        year: 2025,
+        officialAnswer: 'A',
+      }).success,
+    ).toBe(false);
   });
 });
