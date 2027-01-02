@@ -1,6 +1,7 @@
 import type { EntityId, EntityRecord } from '../ports/storage.port';
 import type { ErrorEntry } from '../error-notebook/error-notebook.types';
 import type { Flashcard, FlashcardDeck } from '../flashcards/flashcards.types';
+import type { MicroLesson, TopicMasteryState } from '../learning-mode/learning-mode.types';
 import type { MockExamRun } from '../study-engine/mock-exam.types';
 import type { QuestionAttempt, QuestionReport } from '../study-engine/question-session.types';
 import type { StudyBlock } from '../study-plan/study-plan.types';
@@ -82,6 +83,8 @@ export interface GuaraBackupData {
   readonly errorEntries?: readonly ErrorEntry[];
   readonly flashcardDecks?: readonly FlashcardDeck[];
   readonly flashcards?: readonly Flashcard[];
+  readonly learningLessonCache?: readonly MicroLesson[];
+  readonly learningProgress?: readonly TopicMasteryState[];
   readonly appearance?: AppearancePreferences;
 }
 

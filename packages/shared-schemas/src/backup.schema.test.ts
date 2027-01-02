@@ -148,6 +148,78 @@ describe('shared-schemas: profile-settings e backup', () => {
     ).toEqual(expect.arrayContaining(['apiKey', 'nested[0].token', 'nested[0].recoveryCode', 'nested[0].authorization']));
   });
 
+  it('aceita learningLessonCache/learningProgress válidos no backup e rejeita origin: real_exam', () => {
+    const base = buildValidEnvelope();
+    const validLesson = {
+      id: 'll-1',
+      accountId: 'local',
+      createdAt: VALID_TIMESTAMP,
+      updatedAt: VALID_TIMESTAMP,
+      deletedAt: null,
+      revision: 1,
+      subjectId: 'subj-1',
+      topicId: 'top-1',
+      kind: 'core',
+      title: 'LIMPE',
+      estimatedMinutes: 4,
+      cacheKey: 'core:subj-1:top-1:v1',
+      cards: [{ id: 'c1', title: 'T', body: 'B' }],
+      exercises: [
+        {
+          id: 'e1',
+          origin: 'learning_fixation',
+          format: 'true_false',
+          prompt: 'Afirmação?',
+          options: ['Certo', 'Errado'],
+          correctAnswer: 'Certo',
+          hint: 'Dica',
+          explanationDetailed: 'Detalhado',
+          explanationConcise: 'Conciso',
+        },
+      ],
+    };
+    const validProg = {
+      id: 'lp-1',
+      accountId: 'local',
+      createdAt: VALID_TIMESTAMP,
+      updatedAt: VALID_TIMESTAMP,
+      deletedAt: null,
+      revision: 1,
+      topicId: 'top-1',
+      subjectId: 'subj-1',
+      masteryLevel: 'beginner',
+      completedLessonsCount: 1,
+      firstTryAccuracyPercent: 50,
+      lastCompletedAt: VALID_TIMESTAMP,
+    };
+
+    expect(
+      BackupEnvelopeSchema.safeParse({
+        ...base,
+        data: {
+          ...base.data,
+          learningLessonCache: [validLesson],
+          learningProgress: [validProg],
+        },
+      }).success,
+    ).toBe(true);
+
+    expect(
+      BackupEnvelopeSchema.safeParse({
+        ...base,
+        data: {
+          ...base.data,
+          learningLessonCache: [
+            {
+              ...validLesson,
+              exercises: [{ ...validLesson.exercises[0], origin: 'real_exam' }],
+            },
+          ],
+        },
+      }).success,
+    ).toBe(false);
+  });
+
   it('parseAndValidateBackupJson rejeita JSON corrompido, segredos e arquivo > 10 MB', () => {
     const broken = parseAndValidateBackupJson('{quebrado');
     expect(broken.ok).toBe(false);

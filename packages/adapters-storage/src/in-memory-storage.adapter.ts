@@ -13,12 +13,14 @@ import type {
 import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
+  extractCacheKey,
   extractCanonicalKey,
   extractContentHash,
   extractIdempotencyKey,
   extractObjectKey,
   extractSettingKey,
   extractTaskKey,
+  extractTopicId,
 } from './migrations';
 import {
   APPEND_ONLY_COLLECTIONS,
@@ -221,6 +223,38 @@ export class InMemoryStorageAdapter implements StoragePort {
           if (
             existing.accountId === record.accountId &&
             extractSettingKey(existing) === settingKey
+          ) {
+            const merged = { ...record, id: existing.id };
+            table.set(existing.id, merged);
+            return { ...merged } as T;
+          }
+        }
+      }
+    }
+
+    if (name === 'learning_lesson_cache') {
+      const cacheKey = extractCacheKey(record);
+      if (cacheKey) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractCacheKey(existing) === cacheKey
+          ) {
+            const merged = { ...record, id: existing.id };
+            table.set(existing.id, merged);
+            return { ...merged } as T;
+          }
+        }
+      }
+    }
+
+    if (name === 'learning_progress') {
+      const topicId = extractTopicId(record);
+      if (topicId) {
+        for (const existing of table.values()) {
+          if (
+            existing.accountId === record.accountId &&
+            extractTopicId(existing) === topicId
           ) {
             const merged = { ...record, id: existing.id };
             table.set(existing.id, merged);

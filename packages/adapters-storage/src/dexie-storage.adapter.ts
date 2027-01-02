@@ -14,12 +14,14 @@ import type {
 import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
+  extractCacheKey,
   extractCanonicalKey,
   extractContentHash,
   extractIdempotencyKey,
   extractObjectKey,
   extractSettingKey,
   extractTaskKey,
+  extractTopicId,
   writePreMigrationSnapshot,
   type IndexedDbGlobals,
 } from './migrations';
@@ -367,6 +369,36 @@ export class DexieIndexedDbAdapter implements StoragePort {
           const merged = { ...record, id: existingSetting.id };
           await table.put(merged);
           return { ...merged };
+        }
+      }
+    }
+
+    if (name === 'learning_lesson_cache') {
+      const cacheKey = extractCacheKey(record);
+      if (cacheKey && table.schema.idxByName['[accountId+cacheKey]']) {
+        const existingByCache = await table
+          .where('[accountId+cacheKey]')
+          .equals([record.accountId, cacheKey])
+          .first();
+        if (existingByCache) {
+          const merged = { ...record, id: existingByCache.id };
+          await table.put(merged);
+          return { ...merged } as T;
+        }
+      }
+    }
+
+    if (name === 'learning_progress') {
+      const topicId = extractTopicId(record);
+      if (topicId && table.schema.idxByName['[accountId+topicId]']) {
+        const existingByTopic = await table
+          .where('[accountId+topicId]')
+          .equals([record.accountId, topicId])
+          .first();
+        if (existingByTopic) {
+          const merged = { ...record, id: existingByTopic.id };
+          await table.put(merged);
+          return { ...merged } as T;
         }
       }
     }
