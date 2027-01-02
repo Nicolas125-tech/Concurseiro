@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight, FileUp, Plus, Trash2 } from 'lucide-react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, FileUp, Plus, Trash2, Upload } from 'lucide-react';
+import { Suspense, lazy, useEffect, useId, useMemo, useState } from 'react';
 import {
   normalizeTaxonomyToken,
   removeExamPackageUseCase,
@@ -95,6 +95,8 @@ const ANSWER_STATUS_META: Readonly<
   changed: { label: 'Alterada', variant: 'warning' },
 };
 
+const BatchQuestionImportDialog = lazy(() => import('./BatchQuestionImportDialog'));
+
 const PAGE_SIZE = 20;
 
 export function ExamBankPage({
@@ -139,6 +141,7 @@ export function ExamBankPage({
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
   const [expandedPkgId, setExpandedPkgId] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
+  const [batchImportOpen, setBatchImportOpen] = useState(false);
   const [packageToRemove, setPackageToRemove] = useState<ExamPackage | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -374,6 +377,15 @@ export function ExamBankPage({
           >
             <Plus data-icon="inline-start" aria-hidden="true" />
             Adicionar questão manual
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setBatchImportOpen(true)}
+          >
+            <Upload data-icon="inline-start" aria-hidden="true" />
+            Importar lote (JSON/CSV)
           </Button>
           <Link
             to="/edital/provas/importar-pdf"
@@ -691,6 +703,31 @@ export function ExamBankPage({
             );
           })}
         </ul>
+      ) : null}
+
+      {batchImportOpen ? (
+        <Suspense fallback={null}>
+          <BatchQuestionImportDialog
+            open={batchImportOpen}
+            onOpenChange={setBatchImportOpen}
+            storage={storage}
+            searchPort={searchAdapter}
+            accountId={accountId}
+            clock={clock}
+            idGenerator={idGenerator}
+            onActivitiesChanged={async () => {
+              await queryClient.invalidateQueries({ queryKey: ['activities', accountId] });
+            }}
+            onImported={async (result) => {
+              await refresh();
+              await queryClient.invalidateQueries({ queryKey: ['activities', accountId] });
+              pushToast({
+                text: result.summaryText,
+                tone: result.added > 0 ? 'success' : 'default',
+              });
+            }}
+          />
+        </Suspense>
       ) : null}
 
       <ManualQuestionDialog
