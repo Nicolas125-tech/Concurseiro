@@ -12,9 +12,9 @@ import {
   Search,
   Settings,
   Sun,
-  Timer,
 } from 'lucide-react';
 import { GuaraLogo, cn } from '@guara/design-system';
+import { FocusFooterChip } from '../features/focus-timer/FocusFooterChip';
 import { ExamSwitcherSync } from '../features/syllabus/ExamSwitcherSync';
 import { SIDEBAR_NAV_ITEMS, type SidebarNavItem } from '../lib/routes-catalog';
 import { useAppearanceStore } from '../stores/appearance.store';
@@ -55,7 +55,6 @@ export function Sidebar() {
   const collapsed = useUiStore((state) => state.sidebarCollapsed);
   const toggleSidebar = useUiStore((state) => state.toggleSidebar);
   const setQuickModalOpen = useUiStore((state) => state.setQuickModalOpen);
-  const activeTimerRunning = useUiStore((state) => state.activeTimerRunning);
 
   const theme = useAppearanceStore((state) => state.resolvedTheme);
   const toggleTheme = useAppearanceStore((state) => state.toggleResolvedTheme);
@@ -142,24 +141,7 @@ export function Sidebar() {
           ) : null}
         </button>
 
-        <Link
-          to="/estudar/questoes/sessao"
-          aria-label={collapsed ? 'Abrir foco' : undefined}
-          className={cn(
-            'guara-pressable flex min-h-9 items-center gap-2.5 rounded-md px-2.5 text-sm',
-            activeTimerRunning
-              ? 'bg-accent text-accent-foreground font-semibold'
-              : 'text-muted-foreground hover:bg-secondary hover:text-foreground',
-            collapsed && 'justify-center px-0',
-          )}
-        >
-          <Timer className="size-4 shrink-0" aria-hidden="true" />
-          {!collapsed ? (
-            <span className="truncate">
-              {activeTimerRunning ? 'Foco ativo' : 'Modo foco'}
-            </span>
-          ) : null}
-        </Link>
+        <FocusFooterChip collapsed={collapsed} placement="sidebar" />
 
         <ActivityPopover collapsed={collapsed} />
 

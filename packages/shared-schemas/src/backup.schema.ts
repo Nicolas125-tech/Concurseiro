@@ -76,6 +76,8 @@ export const BackupExamProfileSchema = z
   })
   .strict();
 
+const FOCUS_LOG_MODES = new Set(['pomodoro', 'free_study', 'free_work', 'manual_external']);
+
 export const BackupSessionLogSchema = z
   .object({
     id: LOCAL_ENTITY_ID_SCHEMA,
@@ -86,17 +88,35 @@ export const BackupSessionLogSchema = z
     revision: z.number().int().nonnegative(),
     startedAt: isoTimestampSchema,
     idempotencyKey: z.string().min(1).max(200),
-    totalQuestions: z.number().int().positive().max(10000),
+    totalQuestions: z.number().int().nonnegative().max(10000),
     correctQuestions: z.number().int().nonnegative().max(10000),
     subjectQuery: z.string().min(1).max(200),
+    subjectId: LOCAL_ENTITY_ID_SCHEMA.optional(),
     board: z.string().max(120).optional(),
-    mode: z.enum(['standard', 'express_5min']).optional(),
+    mode: z
+      .enum(['standard', 'express_5min', 'pomodoro', 'free_study', 'free_work', 'manual_external'])
+      .optional(),
+    focusCategory: z.enum(['study', 'work']).optional(),
     durationSeconds: z.number().int().nonnegative().max(86_400).optional(),
     durationMinutes: z.number().int().nonnegative().max(1440).optional(),
   })
   .strict()
-  .refine((row) => row.correctQuestions <= row.totalQuestions, {
-    message: 'Número de acertos maior que o total de questões.',
+  .superRefine((row, ctx) => {
+    const isFocusLog = row.mode !== undefined && FOCUS_LOG_MODES.has(row.mode);
+    if (!isFocusLog && row.totalQuestions <= 0) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['totalQuestions'],
+        message: 'Total de questões deve ser maior que zero.',
+      });
+    }
+    if (row.correctQuestions > row.totalQuestions) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['correctQuestions'],
+        message: 'Número de acertos maior que o total de questões.',
+      });
+    }
   });
 
 export const BackupXpEventSchema = z

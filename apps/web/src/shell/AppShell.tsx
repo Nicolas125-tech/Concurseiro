@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from '@tanstack/react-router';
 import { useEffect, type ReactNode } from 'react';
+import { useFocusTimerStore } from '../features/focus-timer/focus-timer.store';
 import { SIDEBAR_NAV_ITEMS, isZenRoute } from '../lib/routes-catalog';
 import { useUiStore } from '../stores/ui.store';
 import { MobileHeader } from './MobileHeader';
@@ -30,9 +31,25 @@ export interface AppShellProps {
 export function AppShell({ children }: AppShellProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const accountId = useUiStore((state) => state.activeAccountId);
   const quickModalOpen = useUiStore((state) => state.quickModalOpen);
   const setQuickModalOpen = useUiStore((state) => state.setQuickModalOpen);
+  const focusPopoverOpen = useFocusTimerStore((state) => state.popoverOpen);
+  const setFocusPopoverOpen = useFocusTimerStore((state) => state.setPopoverOpen);
+  const hydratedFocusAccountId = useFocusTimerStore((state) => state.hydratedAccountId);
   const zenMode = isZenRoute(location.pathname);
+
+  useEffect(() => {
+    if (hydratedFocusAccountId !== accountId) {
+      void useFocusTimerStore.getState().hydrateFromStorage(accountId);
+    }
+  }, [accountId, hydratedFocusAccountId]);
+
+  useEffect(() => {
+    if (zenMode && focusPopoverOpen) {
+      setFocusPopoverOpen(false);
+    }
+  }, [focusPopoverOpen, setFocusPopoverOpen, zenMode]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -48,6 +65,7 @@ export function AppShell({ children }: AppShellProps) {
 
       if (
         quickModalOpen ||
+        focusPopoverOpen ||
         zenMode ||
         event.defaultPrevented ||
         event.ctrlKey ||
@@ -79,7 +97,7 @@ export function AppShell({ children }: AppShellProps) {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [navigate, quickModalOpen, setQuickModalOpen, zenMode]);
+  }, [focusPopoverOpen, navigate, quickModalOpen, setQuickModalOpen, zenMode]);
 
   return (
     <div className="min-h-screen w-full bg-background text-foreground">

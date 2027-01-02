@@ -99,7 +99,12 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
         totalQuestions: item.totalQuestions,
         correctQuestions: item.correctQuestions,
         subjectQuery: item.subjectQuery,
+        ...(item.subjectId !== undefined ? { subjectId: item.subjectId } : {}),
         ...(item.board !== undefined ? { board: item.board } : {}),
+        ...(item.mode !== undefined ? { mode: item.mode } : {}),
+        ...(item.focusCategory !== undefined
+          ? { focusCategory: item.focusCategory }
+          : {}),
         ...(item.durationSeconds !== undefined
           ? { durationSeconds: item.durationSeconds }
           : {}),

@@ -1399,4 +1399,93 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
     await v10.close();
     await v10.deleteDatabase();
   });
+
+  it('gera snapshot guara_pre_migration_v11 ao evoluir v10 para v11 preservando flashcards e indexando session_logs', async () => {
+    const dbName = `guara_snap_v11_${Date.now()}`;
+    const v10 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 10,
+    });
+    await v10.put('flashcard_decks', {
+      ...makeSubject('deck-v10-keep', 'local'),
+      name: 'Direito Administrativo',
+      subjectId: 'subj-adm',
+    });
+    await v10.put('session_logs', {
+      ...makeSubject('sess-v10-keep', 'local'),
+      startedAt: '2027-01-06T10:00:00.000Z',
+      idempotencyKey: 'keep-v10-sess-key',
+      totalQuestions: 10,
+      correctQuestions: 8,
+      subjectQuery: 'adm',
+      mode: 'standard',
+    });
+    await v10.close();
+
+    const v11 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 11,
+    });
+    const migrations = await v11.getAppliedMigrations();
+    expect(migrations.some((m) => m.version === 11)).toBe(true);
+    expect(await v11.getById('flashcard_decks', 'local', 'deck-v10-keep')).not.toBeNull();
+    expect(await v11.getById('session_logs', 'local', 'sess-v10-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(11);
+    expect(snapshotName).toBe('guara_pre_migration_v11');
+    const snapshot = await readPreMigrationSnapshot(11, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(10);
+    expect(snapshot?.toVersion).toBe(11);
+    expect(snapshot?.tables.flashcard_decks).toHaveLength(1);
+    expect(snapshot?.tables.session_logs).toHaveLength(1);
+
+    const logLocal = await v11.put('session_logs', {
+      ...makeSubject('sess-focus-local', 'local'),
+      startedAt: '2027-01-06T12:00:00.000Z',
+      idempotencyKey: 'shared-focus-key',
+      totalQuestions: 0,
+      correctQuestions: 0,
+      subjectQuery: 'Administrativo',
+      subjectId: 'subj-adm',
+      mode: 'pomodoro',
+      durationSeconds: 1500,
+      durationMinutes: 25,
+    });
+    const logDup = await v11.put('session_logs', {
+      ...makeSubject('sess-focus-dup', 'local'),
+      startedAt: '2027-01-06T12:05:00.000Z',
+      idempotencyKey: 'shared-focus-key',
+      totalQuestions: 0,
+      correctQuestions: 0,
+      subjectQuery: 'Duplicada',
+      mode: 'pomodoro',
+      durationSeconds: 1500,
+      durationMinutes: 25,
+    });
+    expect(logDup.id).toBe(logLocal.id);
+
+    const logAcc2 = await v11.put('session_logs', {
+      ...makeSubject('sess-focus-acc2', 'acc-2'),
+      startedAt: '2027-01-06T12:00:00.000Z',
+      idempotencyKey: 'shared-focus-key',
+      totalQuestions: 0,
+      correctQuestions: 0,
+      subjectQuery: 'Outro usuário',
+      subjectId: 'subj-con',
+      mode: 'free_work',
+      durationSeconds: 900,
+      durationMinutes: 15,
+    });
+    expect(logAcc2.id).not.toBe(logLocal.id);
+    expect(await v11.list('session_logs', { accountId: 'local' })).toHaveLength(2);
+    expect(await v11.list('session_logs', { accountId: 'acc-2' })).toHaveLength(1);
+
+    await v11.close();
+    await v11.deleteDatabase();
+  });
 });

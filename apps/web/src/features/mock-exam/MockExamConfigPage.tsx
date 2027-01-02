@@ -25,6 +25,10 @@ import {
 } from '@guara/design-system';
 import { MockExamConfigSchema } from '@guara/shared-schemas';
 import {
+  fetchStudyFocusPrefs,
+  focusTimerQueryKeys,
+} from '../../lib/focus-timer-client';
+import {
   CRYPTO_MOCK_EXAM_ID_GEN,
   SYSTEM_MOCK_EXAM_CLOCK,
   fetchMockExamPool,
@@ -59,8 +63,8 @@ export function MockExamConfigPage({
   const storeActiveExamId = useUiStore((state) => state.activeExamProfileId);
   const accountId = accountIdProp ?? storeAccountId;
 
-  const [format, setFormat] = useState<MockExamFormat>('cebraspe');
-  const [mode, setMode] = useState<MockExamMode>('real_exam');
+  const [formatOverride, setFormat] = useState<MockExamFormat | null>(null);
+  const [modeOverride, setMode] = useState<MockExamMode | null>(null);
   const [selectedSubjectIds, setSelectedSubjectIds] = useState<readonly string[]>([]);
   const [questionCount, setQuestionCount] = useState<number>(10);
   const [durationMinutes, setDurationMinutes] = useState<number>(30);
@@ -69,6 +73,13 @@ export function MockExamConfigPage({
     readonly message: string;
     readonly availableCount?: number;
   } | null>(null);
+
+  const { data: focusPrefs } = useQuery({
+    queryKey: focusTimerQueryKeys.prefs(accountId),
+    queryFn: () => fetchStudyFocusPrefs(storage, accountId),
+  });
+  const format: MockExamFormat = formatOverride ?? focusPrefs?.defaultMockFormat ?? 'cebraspe';
+  const mode: MockExamMode = modeOverride ?? focusPrefs?.defaultMockMode ?? 'real_exam';
 
   const { data: profiles = [], isLoading: loadingProfiles } = useQuery({
     queryKey: syllabusQueryKeys.examProfiles(accountId),
