@@ -1,16 +1,25 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { ChevronDown, ChevronRight, FileUp, Plus, Search, Trash2 } from 'lucide-react';
-import { startTransition, useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight, FileUp, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
+  normalizeTaxonomyToken,
   removeExamPackageUseCase,
+  resolveTaxonomyKeys,
   toggleExamPackageEnabledUseCase,
   type ExamPackage,
   type ExamPackageSource,
   type QuestionAnswerStatus,
   type QuestionFormat,
 } from '@guara/core';
-import type { ClockPort, IdGeneratorPort, ObjectStoragePort, StoragePort } from '@guara/core/ports';
+import type {
+  ClockPort,
+  IdGeneratorPort,
+  ObjectStoragePort,
+  QuestionSearchPort,
+  QuestionSearchQuery,
+  StoragePort,
+} from '@guara/core/ports';
 import {
   Badge,
   Button,
@@ -21,7 +30,6 @@ import {
   DialogHeader,
   DialogTitle,
   GuaraMascot,
-  Input,
   buttonVariants,
   cn,
 } from '@guara/design-system';
@@ -30,14 +38,22 @@ import {
   objectStorageAdapter,
   questionBankQueryKeys,
 } from '../../lib/question-bank-client';
+import {
+  questionSearchQueryKeys,
+  readSearchUrlParams,
+  resolveQuestionSearchAdapter,
+  writeSearchUrlParams,
+} from '../../lib/question-search-client';
 import { storageAdapter } from '../../lib/storage-client';
 import { useUiStore } from '../../stores/ui.store';
 import { AssetPreviewImage } from './AssetPreviewImage';
 import { ManualQuestionDialog } from './ManualQuestionDialog';
+import { QuestionSearchBar, formatRealQuestionsCount } from './QuestionSearchBar';
 
 export interface ExamBankPageProps {
   readonly storage?: StoragePort;
   readonly objectStorage?: ObjectStoragePort;
+  readonly searchPort?: QuestionSearchPort;
   readonly accountId?: string;
   readonly clock?: ClockPort;
   readonly idGenerator?: IdGeneratorPort;
@@ -79,9 +95,12 @@ const ANSWER_STATUS_META: Readonly<
   changed: { label: 'Alterada', variant: 'warning' },
 };
 
+const PAGE_SIZE = 20;
+
 export function ExamBankPage({
   storage = storageAdapter,
   objectStorage = objectStorageAdapter,
+  searchPort: searchPortProp,
   accountId: accountIdProp,
   clock = DEFAULT_CLOCK,
   idGenerator = DEFAULT_ID_GENERATOR,
@@ -90,10 +109,33 @@ export function ExamBankPage({
   const pushToast = useUiStore((state) => state.pushToast);
   const accountId = accountIdProp ?? storeAccountId;
   const queryClient = useQueryClient();
+  const statusSelectId = useId();
 
-  const [searchQuery, setSearchQuery] = useState('');
-  const [boardFilter, setBoardFilter] = useState('');
-  const [yearFilter, setYearFilter] = useState('');
+  const searchAdapter = useMemo(
+    () => resolveQuestionSearchAdapter(storage, searchPortProp),
+    [storage, searchPortProp],
+  );
+
+  const initialUrlState = useMemo(() => readSearchUrlParams(), []);
+
+  const [searchQuery, setSearchQuery] = useState(initialUrlState.query);
+  const [boardKeys, setBoardKeys] = useState<readonly string[]>(initialUrlState.boardKeys);
+  const [agencyKeys, setAgencyKeys] = useState<readonly string[]>(initialUrlState.agencyKeys);
+  const [roleKeys, setRoleKeys] = useState<readonly string[]>(initialUrlState.roleKeys);
+  const [answerStatuses, setAnswerStatuses] = useState<readonly QuestionAnswerStatus[]>(
+    initialUrlState.answerStatuses,
+  );
+  const [yearFrom, setYearFrom] = useState<number | undefined>(initialUrlState.yearFrom);
+  const [yearTo, setYearTo] = useState<number | undefined>(initialUrlState.yearTo);
+  const [yearFromRaw, setYearFromRaw] = useState(
+    initialUrlState.yearFrom !== undefined ? String(initialUrlState.yearFrom) : '',
+  );
+  const [yearToRaw, setYearToRaw] = useState(
+    initialUrlState.yearTo !== undefined ? String(initialUrlState.yearTo) : '',
+  );
+  const [cursorStack, setCursorStack] = useState<readonly (string | null)[]>([
+    initialUrlState.cursor,
+  ]);
   const [statusFilter, setStatusFilter] = useState<'all' | 'enabled' | 'disabled'>('all');
   const [expandedPkgId, setExpandedPkgId] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
@@ -101,9 +143,49 @@ export function ExamBankPage({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
+  const activeCursor = cursorStack[cursorStack.length - 1] ?? null;
+
+  useEffect(() => {
+    writeSearchUrlParams({
+      query: searchQuery,
+      boardKeys,
+      agencyKeys,
+      roleKeys,
+      ...(yearFrom !== undefined ? { yearFrom } : {}),
+      ...(yearTo !== undefined ? { yearTo } : {}),
+      subjectIds: [],
+      topicIds: [],
+      answerStatuses,
+      cursor: activeCursor,
+    });
+  }, [searchQuery, boardKeys, agencyKeys, roleKeys, yearFrom, yearTo, answerStatuses, activeCursor]);
+
   const { data: snapshot, isLoading } = useQuery({
     queryKey: questionBankQueryKeys.all(accountId),
     queryFn: () => loadQuestionBankSnapshot(storage, accountId),
+  });
+
+  const searchRequest: QuestionSearchQuery = useMemo(
+    () => ({
+      accountId,
+      ...(searchQuery.trim() ? { query: searchQuery } : {}),
+      ...(boardKeys.length > 0 ? { boardKeys } : {}),
+      ...(agencyKeys.length > 0 ? { agencyKeys } : {}),
+      ...(roleKeys.length > 0 ? { roleKeys } : {}),
+      ...(yearFrom !== undefined ? { yearFrom } : {}),
+      ...(yearTo !== undefined ? { yearTo } : {}),
+      ...(answerStatuses.length > 0 ? { answerStatuses } : {}),
+      onlyEnabledPackages: false,
+      cursor: activeCursor,
+      pageSize: PAGE_SIZE,
+    }),
+    [accountId, searchQuery, boardKeys, agencyKeys, roleKeys, yearFrom, yearTo, answerStatuses, activeCursor],
+  );
+
+  const { data: searchResult, isFetching: isSearching } = useQuery({
+    queryKey: questionSearchQueryKeys.search('t39', searchRequest),
+    queryFn: () => searchAdapter.search(searchRequest),
+    placeholderData: (prev) => prev,
   });
 
   const packages = useMemo(() => snapshot?.packages ?? [], [snapshot]);
@@ -113,41 +195,74 @@ export function ExamBankPage({
   const subjects = useMemo(() => snapshot?.subjects ?? [], [snapshot]);
   const topics = useMemo(() => snapshot?.topics ?? [], [snapshot]);
 
-  const boards = useMemo(
-    () => Array.from(new Set(packages.map((pkg) => pkg.board))).sort((a, b) => a.localeCompare(b)),
-    [packages],
+  const hasQuestionFilter = Boolean(
+    searchQuery.trim() ||
+      boardKeys.length > 0 ||
+      agencyKeys.length > 0 ||
+      roleKeys.length > 0 ||
+      answerStatuses.length > 0 ||
+      yearFrom !== undefined ||
+      yearTo !== undefined,
   );
-  const years = useMemo(
-    () => Array.from(new Set(packages.map((pkg) => pkg.year))).sort((a, b) => b - a),
-    [packages],
-  );
+  const hasAnyFilter = hasQuestionFilter || statusFilter !== 'all';
+
+  const matchedQuestions = useMemo(() => searchResult?.items ?? [], [searchResult]);
+  const matchedTotal = searchResult?.total ?? 0;
 
   const filteredPackages = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return packages.filter((pkg) => {
-      if (boardFilter && pkg.board !== boardFilter) {
-        return false;
-      }
-      if (yearFilter && String(pkg.year) !== yearFilter) {
-        return false;
-      }
       if (statusFilter === 'enabled' && !pkg.enabled) {
         return false;
       }
       if (statusFilter === 'disabled' && pkg.enabled) {
         return false;
       }
-      if (!q) {
+      if (!hasQuestionFilter) {
         return true;
       }
-      return (
-        pkg.title.toLowerCase().includes(q) ||
-        pkg.board.toLowerCase().includes(q) ||
-        pkg.agency.toLowerCase().includes(q) ||
-        pkg.role.toLowerCase().includes(q)
-      );
+      const tax = resolveTaxonomyKeys({
+        board: pkg.board,
+        agency: pkg.agency,
+        role: pkg.role,
+        year: pkg.year,
+      });
+      if (boardKeys.length > 0 && !boardKeys.includes(tax.boardKey)) {
+        return false;
+      }
+      if (agencyKeys.length > 0 && !agencyKeys.includes(tax.agencyKey)) {
+        return false;
+      }
+      if (roleKeys.length > 0 && !roleKeys.includes(tax.roleKey)) {
+        return false;
+      }
+      if (yearFrom !== undefined && pkg.year < yearFrom) {
+        return false;
+      }
+      if (yearTo !== undefined && pkg.year > yearTo) {
+        return false;
+      }
+      if (searchQuery.trim()) {
+        const needle = normalizeTaxonomyToken(searchQuery);
+        const titleHit = needle.length > 0 && normalizeTaxonomyToken(pkg.title).includes(needle);
+        const hasQuestionMatch = matchedQuestions.some((q) => q.examPackageId === pkg.id);
+        if (!titleHit && !hasQuestionMatch) {
+          return false;
+        }
+      }
+      return true;
     });
-  }, [packages, searchQuery, boardFilter, yearFilter, statusFilter]);
+  }, [
+    packages,
+    statusFilter,
+    hasQuestionFilter,
+    boardKeys,
+    agencyKeys,
+    roleKeys,
+    yearFrom,
+    yearTo,
+    searchQuery,
+    matchedQuestions,
+  ]);
 
   const assetsById = useMemo(() => new Map(assets.map((asset) => [asset.id, asset])), [assets]);
   const passagesById = useMemo(
@@ -155,8 +270,30 @@ export function ExamBankPage({
     [passages],
   );
 
+  function resetPagination() {
+    setCursorStack([null]);
+  }
+
+  function handleClearFilters() {
+    setSearchQuery('');
+    setBoardKeys([]);
+    setAgencyKeys([]);
+    setRoleKeys([]);
+    setAnswerStatuses([]);
+    setYearFrom(undefined);
+    setYearTo(undefined);
+    setYearFromRaw('');
+    setYearToRaw('');
+    setStatusFilter('all');
+    resetPagination();
+  }
+
   async function refresh() {
-    await queryClient.invalidateQueries({ queryKey: questionBankQueryKeys.all(accountId) });
+    searchAdapter.invalidate(accountId);
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: questionBankQueryKeys.all(accountId) }),
+      queryClient.invalidateQueries({ queryKey: questionSearchQueryKeys.all(accountId) }),
+    ]);
   }
 
   async function handleToggleEnabled(pkg: ExamPackage) {
@@ -211,7 +348,9 @@ export function ExamBankPage({
     }
   }
 
-  const totalRealQuestions = questions.filter((q) => q.origin === 'real_exam').length;
+  const totalRealQuestions = searchResult?.total !== undefined && !hasQuestionFilter
+    ? searchResult.total
+    : questions.filter((q) => q.origin === 'real_exam').length;
 
   return (
     <div className="guara-page flex min-w-0 flex-col gap-6">
@@ -252,72 +391,145 @@ export function ExamBankPage({
         </p>
       ) : null}
 
-      <section aria-label="Filtros do banco de provas" className="flex flex-wrap items-center gap-3">
-        <div className="relative min-w-0 flex-1 basis-56">
-          <Search
-            className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <Input
-            type="search"
-            aria-label="Buscar provas por título, banca, órgão ou cargo"
-            placeholder="Buscar banca, órgão, cargo…"
-            value={searchQuery}
-            onChange={(event) => {
-              const next = event.target.value;
-              startTransition(() => setSearchQuery(next));
-            }}
-            className="pl-9"
-          />
-        </div>
-
-        <select
-          aria-label="Filtrar por banca"
-          value={boardFilter}
-          onChange={(event) => setBoardFilter(event.target.value)}
-          className="min-h-10 rounded-md border border-input bg-card px-3 text-sm text-foreground"
-        >
-          <option value="">Todas as bancas</option>
-          {boards.map((board) => (
-            <option key={board} value={board}>
-              {board}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filtrar por ano"
-          value={yearFilter}
-          onChange={(event) => setYearFilter(event.target.value)}
-          className="min-h-10 rounded-md border border-input bg-card px-3 text-sm text-foreground"
-        >
-          <option value="">Todos os anos</option>
-          {years.map((yr) => (
-            <option key={yr} value={String(yr)}>
-              {yr}
-            </option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filtrar por status"
-          value={statusFilter}
-          onChange={(event) =>
-            setStatusFilter(event.target.value as 'all' | 'enabled' | 'disabled')
+      <QuestionSearchBar
+        query={searchQuery}
+        boardKeys={boardKeys}
+        agencyKeys={agencyKeys}
+        roleKeys={roleKeys}
+        answerStatuses={answerStatuses}
+        yearFromRaw={yearFromRaw}
+        yearToRaw={yearToRaw}
+        facets={searchResult?.facets}
+        total={matchedTotal}
+        isLoading={isSearching && !searchResult}
+        hasActiveFilters={hasAnyFilter}
+        onQueryChange={(next) => {
+          setSearchQuery(next);
+          resetPagination();
+        }}
+        onBoardChange={(next) => {
+          setBoardKeys(next);
+          resetPagination();
+        }}
+        onAgencyChange={(next) => {
+          setAgencyKeys(next);
+          resetPagination();
+        }}
+        onRoleChange={(next) => {
+          setRoleKeys(next);
+          resetPagination();
+        }}
+        onAnswerStatusChange={(next) => {
+          setAnswerStatuses(next);
+          resetPagination();
+        }}
+        onYearRawChange={(fromRaw, toRaw) => {
+          setYearFromRaw(fromRaw);
+          setYearToRaw(toRaw);
+        }}
+        onYearRangeChange={(from, to) => {
+          setYearFrom(from);
+          setYearTo(to);
+          resetPagination();
+        }}
+        onClearFilters={handleClearFilters}
+        showClearButton={!(hasQuestionFilter && packages.length > 0 && matchedTotal === 0)}
+        canPrevPage={cursorStack.length > 1}
+        canNextPage={Boolean(searchResult?.nextCursor)}
+        pageNumber={cursorStack.length}
+        onPrevPage={() => setCursorStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))}
+        onNextPage={() => {
+          const next = searchResult?.nextCursor;
+          if (next) {
+            setCursorStack((prev) => [...prev, next]);
           }
-          className="min-h-10 rounded-md border border-input bg-card px-3 text-sm text-foreground"
+        }}
+        extraFilterSlot={
+          <div className="flex min-w-0 flex-col gap-1">
+            <label htmlFor={statusSelectId} className="text-xs font-semibold text-foreground">
+              Status do pacote
+            </label>
+            <select
+              id={statusSelectId}
+              aria-label="Filtrar por status"
+              value={statusFilter}
+              onChange={(event) =>
+                setStatusFilter(event.target.value as 'all' | 'enabled' | 'disabled')
+              }
+              className="guara-native-select min-h-10 w-full min-w-0 px-3 text-sm"
+            >
+              <option value="all">Todos os status</option>
+              <option value="enabled">Ativos</option>
+              <option value="disabled">Inativos</option>
+            </select>
+          </div>
+        }
+      />
+
+      {hasQuestionFilter && packages.length > 0 ? (
+        <section
+          data-testid={matchedTotal === 0 ? 'exam-bank-search-empty' : 'exam-bank-search-results'}
+          aria-label="Resultados de busca em questões reais"
+          className="flex min-w-0 flex-col gap-3"
         >
-          <option value="all">Todos os status</option>
-          <option value="enabled">Ativos</option>
-          <option value="disabled">Inativos</option>
-        </select>
-      </section>
+          {matchedTotal === 0 ? (
+            <div className="flex flex-col items-center gap-4 border-b border-border py-8 text-center">
+              <GuaraMascot
+                state="empty"
+                alt="Lobo-guará indicando que nenhuma questão corresponde aos filtros."
+                size="md"
+              />
+              <div className="flex flex-col gap-1">
+                <h2 className="font-display text-lg font-bold text-foreground">
+                  Nenhuma questão real encontrada
+                </h2>
+                <p className="prose-measure text-sm text-muted-foreground">
+                  Ajuste os termos de busca ou limpe os filtros para visualizar todas as provas.
+                </p>
+              </div>
+              <Button type="button" variant="secondary" size="md" onClick={handleClearFilters}>
+                Limpar filtros
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-base font-bold text-foreground">
+                  {formatRealQuestionsCount(matchedTotal)}
+                </h2>
+              </div>
+              <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-b border-border">
+                {matchedQuestions.map((question) => {
+                  const statusMeta = ANSWER_STATUS_META[question.answerStatus];
+                  return (
+                    <li key={question.id} className="flex min-w-0 flex-col gap-2 py-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="outline">{question.board}</Badge>
+                        <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                          {question.year}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {question.agency} · {question.role}
+                        </span>
+                        <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                      </div>
+                      <p className="prose-measure break-words text-sm text-foreground">
+                        {question.statement}
+                      </p>
+                    </li>
+                  );
+                })}
+              </ul>
+            </>
+          )}
+        </section>
+      ) : null}
 
       {isLoading ? (
         <p role="status" className="py-8 text-sm text-muted-foreground">
           Carregando banco de provas…
         </p>
-      ) : filteredPackages.length === 0 ? (
+      ) : filteredPackages.length === 0 && (!hasQuestionFilter || packages.length === 0) ? (
         <section className="flex flex-col items-center gap-4 border-t border-border py-10 text-center">
           <GuaraMascot
             state="empty"
@@ -333,7 +545,7 @@ export function ExamBankPage({
             <p className="prose-measure text-sm text-muted-foreground">
               {packages.length === 0
                 ? 'Envie um PDF de prova oficial (com gabarito separado se desejar) ou cadastre uma questão manual.'
-                : 'Ajuste a busca ou limpe os filtros de banca, ano e status.'}
+                : 'Ajuste a busca ou limpe os filtros de banca, órgão, cargo, ano e status.'}
             </p>
           </div>
           {packages.length === 0 ? (
@@ -343,9 +555,13 @@ export function ExamBankPage({
             >
               Importar primeira prova (PDF)
             </Link>
-          ) : null}
+          ) : (
+            <Button type="button" variant="secondary" size="md" onClick={handleClearFilters}>
+              Limpar filtros
+            </Button>
+          )}
         </section>
-      ) : (
+      ) : filteredPackages.length > 0 ? (
         <ul
           aria-label="Pacotes de provas reais"
           className="flex min-w-0 flex-col divide-y divide-border border-t border-b border-border"
@@ -475,7 +691,7 @@ export function ExamBankPage({
             );
           })}
         </ul>
-      )}
+      ) : null}
 
       <ManualQuestionDialog
         open={manualOpen}
