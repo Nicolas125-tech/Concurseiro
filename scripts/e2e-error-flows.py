@@ -4245,6 +4245,8 @@ def run_suite() -> dict[str, Any]:
                     page.get_by_test_id("question-feedback-banner").wait_for()
 
                     page.get_by_role("button", name="Pausar cronômetro").click()
+                    page.get_by_role("button", name="Retomar cronômetro").wait_for()
+                    page.wait_for_timeout(350)
                     t_paused = timer_el.inner_text()
                     page.wait_for_timeout(1500)
                     assert timer_el.inner_text() == t_paused, (t_paused, timer_el.inner_text())
@@ -6759,11 +6761,17 @@ def run_suite() -> dict[str, Any]:
                     page.get_by_test_id("learning-empty-state").wait_for()
                     page.get_by_role("button", name="Carregar lição offline").click()
                     page.get_by_test_id("learning-cached-list").wait_for()
-                    page.get_by_test_id("learning-lesson-preview").wait_for()
+                    page.get_by_role("link", name="Abrir lição").first.click()
+                    page.wait_for_url("**/estudar/aprender/*")
+                    page.get_by_test_id("learn-fixation-badge").wait_for()
                     assert "Exercício de fixação — não é questão oficial de prova" in page.inner_text("main")
 
-                    # Desliga rede (offline: True) e navega SPA /hoje -> /estudar -> /estudar/aprender abrindo do cache
+                    # Desliga rede (offline: True) e navega SPA /hoje -> /estudar -> /estudar/aprender -> T-22 abrindo do cache
                     ctx_nic71.set_offline(True)
+                    page.get_by_role("button", name="Sair").click()
+                    page.get_by_role("dialog", name="Sair da micro-lição?").wait_for()
+                    page.get_by_role("button", name="Sair para Aprender").click()
+                    page.wait_for_url("**/estudar/aprender")
                     page.get_by_role("link", name="Hoje").first.click()
                     page.wait_for_url("**/hoje")
                     page.get_by_role("link", name="Estudar").first.click()
@@ -6771,9 +6779,11 @@ def run_suite() -> dict[str, Any]:
                     page.locator('a[href="/estudar/aprender"]').first.click()
                     page.wait_for_url("**/estudar/aprender")
                     page.get_by_test_id("learning-cached-list").wait_for()
-                    page.get_by_role("button", name="Abrir lição").first.click()
-                    page.get_by_test_id("learning-lesson-preview").wait_for()
                     assert "Disponível offline" in page.inner_text("main")
+                    assert "Princípios da Administração Pública (LIMPE)" in page.inner_text("main")
+                    page.get_by_role("link", name="Abrir lição").first.click()
+                    page.wait_for_url("**/estudar/aprender/*")
+                    page.get_by_test_id("learn-fixation-badge").wait_for()
                     assert "Princípios da Administração Pública (LIMPE)" in page.inner_text("main")
                     ctx_nic71.set_offline(False)
 
@@ -6919,17 +6929,25 @@ def run_suite() -> dict[str, Any]:
                         assert page.locator('[data-testid="learning-open-lesson-corrupt-1"]').count() == 0
                         assert page.locator('[data-testid="learning-open-lesson-bad-real-exam-e2e"]').count() == 0
 
-                        # Abre payload XSS escapado e verifica zero execução
+                        # Abre payload XSS escapado no player T-22 e verifica zero execução
                         page.get_by_test_id("learning-open-lesson-safe-xss-e2e").click()
-                        preview_text = page.get_by_test_id("learning-lesson-preview").inner_text()
-                        assert '<img src=x onerror="window.__guaraXss=2">' in preview_text, preview_text
+                        page.wait_for_url("**/estudar/aprender/safe-xss-e2e")
+                        page.get_by_test_id("learn-fixation-badge").wait_for()
+                        player_text = page.inner_text("main")
+                        assert '<img src=x onerror="window.__guaraXss=2">' in player_text, player_text
                         assert page.evaluate("() => window.__guaraXss === undefined") is True
+                        page.get_by_role("button", name="Sair").click()
+                        page.get_by_role("dialog", name="Sair da micro-lição?").wait_for()
+                        page.get_by_role("button", name="Sair para Aprender").click()
+                        page.wait_for_url("**/estudar/aprender")
+                        page.goto(f"{base_url}/estudar/aprender?topicId=top-limpe", wait_until="networkidle")
+                        page.get_by_test_id("learning-open-lesson-safe-xss-e2e").wait_for()
 
                         # Falha HTTP 500 ao gerar reforço -> 1 role="alert" com CTA /config/ia mantendo cache acessível
                         page.get_by_role("button", name="Gerar reforço com meus erros").click()
                         page.locator('[role="alert"]').wait_for()
                         assert page.locator('[role="alert"]').count() == 1
-                        assert page.get_by_role("link", name="Configurar IA").get_attribute("href") == "/config/ia"
+                        assert page.locator('[role="alert"]').get_by_role("link", name="Configurar IA").get_attribute("href") == "/config/ia"
                         assert page.get_by_test_id("learning-open-lesson-safe-xss-e2e").is_visible()
 
                         # Falha offline ao gerar reforço -> 1 role="alert" mantendo cache acessível
@@ -6972,6 +6990,396 @@ def run_suite() -> dict[str, Any]:
                         "aiHttp500AndOfflineSingleAlertWithCacheAccessible": True,
                         "questionsTableUntouched": True,
                         "overflowPx": err_ov_nic71,
+                    }
+
+                    def check_box_contained(target_page: Page, selector: str, label: str) -> dict[str, int]:
+                        res: dict[str, int] = {}
+                        for vw in (1280, 480, 360, 320):
+                            target_page.set_viewport_size({"width": vw, "height": 800})
+                            target_page.wait_for_timeout(80)
+                            metrics = target_page.evaluate(
+                                """(sel) => {
+                                  const el = document.querySelector(sel);
+                                  const main = document.querySelector('main');
+                                  const overflow = Math.max(0, document.documentElement.scrollWidth - window.innerWidth);
+                                  if (!el || !main) return { ok: false, overflow, rightDelta: 999, leftDelta: -999 };
+                                  const er = el.getBoundingClientRect();
+                                  const mr = main.getBoundingClientRect();
+                                  return {
+                                    ok: er.left >= -1 && er.right <= window.innerWidth + 1 && er.right <= mr.right + 1,
+                                    overflow,
+                                    leftDelta: Math.round(er.left),
+                                    rightDelta: Math.round(window.innerWidth - er.right),
+                                  };
+                                }""",
+                                selector,
+                            )
+                            assert metrics["overflow"] == 0, f"Overflow {metrics} em {label} ({vw}px)"
+                            assert metrics["ok"], f"Elemento recortado {selector}: {metrics} em {label} ({vw}px)"
+                            res[str(vw)] = metrics["overflow"]
+                        target_page.set_viewport_size({"width": 1280, "height": 800})
+                        target_page.wait_for_timeout(60)
+                        return res
+
+                    def assert_no_q18_terms(target_page: Page, label: str) -> None:
+                        body_text = target_page.inner_text("body")
+                        for term in (r"\bvidas\b", r"\bcorações\b", r"\branking\b", r"\bleaderboard\b", r"\bloja virtual\b", r"\bmoedas\b"):
+                            assert not re.search(term, body_text, re.IGNORECASE), (
+                                f"Termo proibido Q18 ({term}) encontrado em {label}"
+                            )
+
+                    # 42. NIC-72 fluxo feliz T-21 (?topicId, reforço >=3, selo offline) -> T-22 (Zen, 1 timer, 0 vidas, selo AC-72 sem recorte, 3 formatos mouse/teclado, troca chips, dica, re-prática, 1 clique Caderno de Erros e conclusão)
+                    ctx_nic72 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic72.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic72", "TRF-3 Analista")
+
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['subjects', 'topics', 'learning_lesson_cache', 'error_entries', 'xp_events'], 'readwrite');
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic72-adm', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'adm-n72',
+                              name: 'Direito Administrativo',
+                            });
+                            tx.objectStore('topics').put({
+                              id: 'top-nic72-limpe', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, subjectId: 'subj-nic72-adm',
+                              canonicalKey: 'adm-n72:limpe', name: 'Princípios LIMPE',
+                            });
+                            tx.objectStore('learning_lesson_cache').put({
+                              id: 'lesson-nic72-full', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, subjectId: 'subj-nic72-adm', topicId: 'top-nic72-limpe',
+                              kind: 'core', title: 'Princípios da Administração (LIMPE)', estimatedMinutes: 4,
+                              cacheKey: 'core:subj-nic72-adm:top-nic72-limpe:v1',
+                              cards: [{
+                                id: 'c-n72-1', title: 'Núcleo do art. 37',
+                                body: 'Legalidade, Impessoalidade, Moralidade, Publicidade e Eficiência.',
+                              }],
+                              exercises: [
+                                {
+                                  id: 'ex-n72-mcq', origin: 'learning_fixation', format: 'mcq_commented',
+                                  prompt: 'Qual princípio proíbe promoção pessoal de autoridade?',
+                                  options: ['Impessoalidade', 'Eficiência', 'Publicidade', 'Autotutela'],
+                                  correctAnswer: 'Impessoalidade',
+                                  hint: 'Pense na finalidade pública acima do nome do gestor.',
+                                  explanationDetailed: 'Passo a passo: impessoalidade veda promoção pessoal.',
+                                  explanationConcise: 'Impessoalidade veda promoção pessoal.',
+                                },
+                                {
+                                  id: 'ex-n72-tf', origin: 'learning_fixation', format: 'true_false',
+                                  prompt: 'A publicidade é a regra na Administração Pública.',
+                                  options: ['Certo', 'Errado'],
+                                  correctAnswer: 'Certo',
+                                  hint: 'Sigilo apenas nas hipóteses legais.',
+                                  explanationDetailed: 'Passo a passo: publicidade permite controle social.',
+                                  explanationConcise: 'Publicidade é regra.',
+                                },
+                                {
+                                  id: 'ex-n72-chips', origin: 'learning_fixation', format: 'fill_blank_chips',
+                                  prompt: 'O princípio da ___ busca economicidade nos serviços.',
+                                  chips: ['  eficiência  ', 'omissão', 'sigilo'],
+                                  correctAnswer: 'eficiência',
+                                  hint: 'Entrou no art. 37 com a EC 19/1998.',
+                                  explanationDetailed: 'Passo a passo: eficiência busca qualidade e economia.',
+                                  explanationConcise: 'Eficiência exige economicidade.',
+                                },
+                              ],
+                            });
+                            for (let i = 1; i <= 3; i += 1) {
+                              tx.objectStore('error_entries').put({
+                                id: `err-n72-${i}`, accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                deletedAt: null, revision: 1, subjectId: 'subj-nic72-adm', topicId: 'top-nic72-limpe',
+                                promptSummary: `Erro recente ${i} em LIMPE`, reason: 'theory_gap',
+                                status: 'active', cadenceStep: 0, consecutiveHits: 0,
+                                nextReviewDate: nowIso.slice(0, 10), idempotencyKey: `err-n72-${i}`,
+                              });
+                            }
+                            tx.objectStore('xp_events').put({
+                              id: 'xp-nic72-prev', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, source: 'quick_log', amount: 20,
+                              civilDate: nowIso.slice(0, 10), idempotencyKey: 'xp-nic72-prev',
+                              points: 20, reason: 'quick_log',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+
+                    page.goto(f"{base_url}/estudar/aprender?topicId=top-nic72-limpe", wait_until="networkidle")
+                    page.get_by_test_id("learning-topic-filter").wait_for()
+                    page.get_by_test_id("reinforcement-highlight-top-nic72-limpe").wait_for()
+                    assert "direito administrativo" in page.inner_text("main").lower()
+                    assert "Iniciante" in page.inner_text("main")
+                    assert "Disponível offline" in page.inner_text("main")
+                    assert "3 erros recentes" in page.inner_text("main")
+                    assert page.locator("main button.guara-tactile-primary").count() == 1
+                    t21_light_h1 = measure_contrast(page, "h1")
+                    assert (t21_light_h1["ratio"] or 0) >= 4.5, t21_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(120)
+                    t21_dark_h1 = measure_contrast(page, "h1")
+                    assert (t21_dark_h1["ratio"] or 0) >= 4.5, t21_dark_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+                    t21_ov = check_box_contained(page, '[data-testid="reinforcement-highlight-top-nic72-limpe"]', "nic72_t21")
+                    assert_strict_world_copy(page, "nic72_t21")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic72_t21")
+                    assert_no_q18_terms(page, "nic72_t21")
+
+                    # Abre T-22 em Modo Foco Zen
+                    page.get_by_test_id("learning-open-lesson-lesson-nic72-full").click()
+                    page.wait_for_url("**/estudar/aprender/lesson-nic72-full")
+                    page.get_by_test_id("learn-fixation-badge").wait_for()
+                    assert page.locator("aside.guara-sidebar").count() == 0
+                    assert page.locator("header.guara-mobile-header").count() == 0
+                    assert page.locator('[data-testid="zen-timer"]').count() == 1
+                    assert page.locator('header.guara-zen-bar [role="progressbar"]').count() == 1
+                    assert page.locator('[data-testid="zen-combo-counter"]').count() == 1
+                    assert_no_q18_terms(page, "nic72_t22")
+                    t22_badge_ov = check_box_contained(page, '[data-testid="learn-fixation-badge"]', "nic72_t22_badge")
+                    t22_light_h1 = measure_contrast(page, "h1")
+                    assert (t22_light_h1["ratio"] or 0) >= 4.5, t22_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(120)
+                    t22_dark_h1 = measure_contrast(page, "h1")
+                    assert (t22_dark_h1["ratio"] or 0) >= 4.5, t22_dark_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+
+                    page.get_by_role("button", name="Começar exercícios").click()
+                    page.get_by_test_id("learn-exercise-ex-n72-mcq").wait_for()
+                    # Confirmar vazio bloqueia com role="alert" único
+                    page.get_by_role("button", name="Confirmar").click()
+                    assert page.locator('[role="alert"]').count() == 1
+
+                    # Dica progressiva não revela gabarito
+                    page.get_by_role("button", name="Ver dica").click()
+                    hint_text = page.get_by_test_id("learn-hint-panel").inner_text()
+                    assert "Pense na finalidade pública acima do nome do gestor." in hint_text
+                    assert "Impessoalidade" not in hint_text
+
+                    # Remove foco do botão da dica para validar atalho global Enter no player
+                    page.evaluate("() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }")
+
+                    # 1) MCQ por teclado ('b' -> erro + 'Enter') -> combo 0 + 1 clique Caderno de Erros
+                    page.keyboard.press("b")
+                    page.keyboard.press("Enter")
+                    fb = page.get_by_test_id("learn-feedback-panel")
+                    fb.wait_for()
+                    assert "Combo: 0" in fb.inner_text()
+                    fb.get_by_role("button", name="Enviar ao Caderno de Erros").click()
+                    page.get_by_role("button", name="Salvo no Caderno de Erros").wait_for()
+                    page.keyboard.press("Enter")
+
+                    # 2) Certo/Errado por teclado ('c' + 'Enter') -> combo 1
+                    page.get_by_test_id("learn-exercise-ex-n72-tf").wait_for()
+                    page.keyboard.press("c")
+                    page.keyboard.press("Enter")
+                    fb2 = page.get_by_test_id("learn-feedback-panel")
+                    fb2.wait_for()
+                    assert "Combo: 1" in fb2.inner_text()
+                    page.keyboard.press("Enter")
+
+                    # 3) Chips: confirmar vazio bloqueia (role="alert" único); insere com Enter, troca com Espaço ignorando espaços extras
+                    page.get_by_test_id("learn-exercise-ex-n72-chips").wait_for()
+                    page.get_by_role("button", name="Confirmar").click()
+                    assert page.locator('[role="alert"]').count() == 1
+                    page.get_by_test_id("available-chip-1").focus()
+                    page.keyboard.press("Enter")
+                    assert page.get_by_test_id("fill-blank-slot").inner_text().strip() == "omissão"
+                    page.get_by_test_id("available-chip-0").focus()
+                    page.keyboard.press(" ")
+                    assert page.get_by_test_id("fill-blank-slot").inner_text().strip() == "eficiência"
+                    page.get_by_role("button", name="Confirmar").click()
+                    fb3 = page.get_by_test_id("learn-feedback-panel")
+                    fb3.wait_for()
+                    assert "Combo: 2" in fb3.inner_text()
+                    fb3.get_by_role("button", name="Próximo exercício").click()
+
+                    # 4) Re-prática do item errado ('a' + 'Enter') -> combo 3 -> conclusão
+                    page.get_by_test_id("learn-repractice-badge").wait_for()
+                    page.keyboard.press("a")
+                    page.keyboard.press("Enter")
+                    fb4 = page.get_by_test_id("learn-feedback-panel")
+                    fb4.wait_for()
+                    assert "Combo: 3" in fb4.inner_text()
+                    fb4.get_by_role("button", name="Concluir lição").click()
+                    page.get_by_test_id("learn-completed-screen").wait_for()
+                    page.wait_for_function("() => document.body.innerText.includes('Praticando')")
+                    t22_done_ov = check_nic64_overflow(page, "nic72_t22_completed")
+                    assert_strict_world_copy(page, "nic72_t22_completed")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic72_t22_completed")
+                    assert_no_q18_terms(page, "nic72_t22_completed")
+
+                    nic72_db = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['questions', 'error_entries', 'xp_events', 'learning_progress'], 'readonly');
+                            const qC = tx.objectStore('questions').count();
+                            const eC = tx.objectStore('error_entries').count();
+                            const xpA = tx.objectStore('xp_events').getAll();
+                            const pA = tx.objectStore('learning_progress').getAll();
+                            tx.oncomplete = () => {
+                              db.close();
+                              resolve({
+                                questions: qC.result,
+                                errorEntries: eC.result,
+                                xpSources: xpA.result.map(x => x.source).sort(),
+                                xpIds: xpA.result.map(x => x.id).sort(),
+                                masteryLevels: pA.result.map(p => p.masteryLevel),
+                              });
+                            };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert nic72_db["questions"] == 0, nic72_db
+                    assert nic72_db["errorEntries"] == 4, nic72_db
+                    assert nic72_db["xpSources"] == ["micro_lesson_completed", "quick_log"], nic72_db
+                    assert len(nic72_db["xpIds"]) == 2 and "xp-nic72-prev" in nic72_db["xpIds"], nic72_db
+                    assert nic72_db["masteryLevels"] == ["practicing"], nic72_db
+                    ctx_nic72.close()
+
+                    results["scenarios"]["nic72_learning_mode_t21_t22_happy"] = {
+                        "status": "PASS",
+                        "zenSingleTimerZeroLives": True,
+                        "allThreeFormatsKeyboardAndSwapVerified": True,
+                        "hintWithoutAnswerLeak": True,
+                        "repracticeAndOneClickErrorNotebookVerified": True,
+                        "questionsTableUntouched": True,
+                        "contrastT21LightDark": [t21_light_h1["ratio"], t21_dark_h1["ratio"]],
+                        "contrastT22LightDark": [t22_light_h1["ratio"], t22_dark_h1["ratio"]],
+                        "overflowPx": {"t21": t21_ov, "t22Badge": t22_badge_ov, "t22Done": t22_done_ov},
+                    }
+
+                    # 43. NIC-72 matriz de erros §7 (catálogo vazio G-04, offline sem cache vs com cache, ID inexistente e saída ← Sair preservando XP)
+                    ctx_nic72_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic72_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # Catálogo vazio calmo (G-04 + guara-empty.svg + CTAs /config/ia e /estudar)
+                    page.goto(f"{base_url}/estudar/aprender", wait_until="networkidle")
+                    empty_sec = page.get_by_test_id("learning-empty-state")
+                    empty_sec.wait_for()
+                    assert empty_sec.locator("img").count() == 1
+                    assert empty_sec.get_by_role("link", name="Configurar IA").get_attribute("href") == "/config/ia"
+                    assert page.get_by_role("link", name="Voltar para Estudar").get_attribute("href") == "/estudar"
+                    empty_ov_n72 = check_nic64_overflow(page, "nic72_empty")
+                    assert_no_q18_terms(page, "nic72_empty")
+
+                    # Offline sem cache ao tentar gerar reforço -> aviso amigável role="alert" único mantendo navegação
+                    ctx_nic72_err.set_offline(True)
+                    page.get_by_role("button", name="Gerar reforço com meus erros").click()
+                    page.locator('[role="alert"]').wait_for()
+                    assert page.locator('[role="alert"]').count() == 1
+                    assert "sem conexão" in page.locator('[role="alert"]').first.inner_text().lower()
+                    assert page.locator('[role="alert"]').get_by_role("link", name="Configurar IA").get_attribute("href") == "/config/ia"
+                    ctx_nic72_err.set_offline(False)
+
+                    # ID inexistente (/estudar/aprender/inexistente) -> fallback PT-BR -> /estudar/aprender
+                    page.goto(f"{base_url}/estudar/aprender/inexistente", wait_until="networkidle")
+                    page.get_by_test_id("learn-not-found").wait_for()
+                    assert page.get_by_role("link", name="Voltar para Aprender").get_attribute("href") == "/estudar/aprender"
+                    not_found_ov_n72 = check_nic64_overflow(page, "nic72_not_found")
+                    page.get_by_role("link", name="Voltar para Aprender").click()
+                    page.wait_for_url("**/estudar/aprender")
+
+                    # Semeia XP prévio e lição cacheada, abre offline, sai com ← Sair em andamento preservando XP prévio
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['xp_events', 'learning_lesson_cache'], 'readwrite');
+                            tx.objectStore('xp_events').put({
+                              id: 'xp-nic72-exit-keep', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, source: 'quick_log', amount: 30,
+                              civilDate: nowIso.slice(0, 10), idempotencyKey: 'xp-nic72-exit-keep',
+                              points: 30, reason: 'quick_log',
+                            });
+                            tx.objectStore('learning_lesson_cache').put({
+                              id: 'lesson-nic72-exit', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, subjectId: 'subj-adm', topicId: 'top-limpe',
+                              kind: 'core', title: 'Lição para saída segura', estimatedMinutes: 3,
+                              cacheKey: 'core:subj-adm:top-limpe:exit',
+                              cards: [{ id: 'ce1', title: 'Resumo', body: 'Conteúdo offline.' }],
+                              exercises: [{
+                                id: 'ee1', origin: 'learning_fixation', format: 'true_false',
+                                prompt: 'Item de verificação.', options: ['Certo', 'Errado'],
+                                correctAnswer: 'Certo', hint: 'Pista.',
+                                explanationDetailed: 'Detalhado.', explanationConcise: 'Conciso.',
+                              }],
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    seed_single_exam(page, "exam-nic72-err", "PF Agente")
+                    page.goto(f"{base_url}/estudar/aprender", wait_until="networkidle")
+                    page.get_by_test_id("learning-open-lesson-lesson-nic72-exit").wait_for()
+                    ctx_nic72_err.set_offline(True)
+                    page.get_by_test_id("learning-open-lesson-lesson-nic72-exit").click()
+                    page.wait_for_url("**/estudar/aprender/lesson-nic72-exit")
+                    page.get_by_role("button", name="Começar exercícios").click()
+                    page.get_by_role("button", name="Sair").click()
+                    exit_dlg_n72 = page.get_by_role("dialog", name="Sair da micro-lição?")
+                    exit_dlg_n72.wait_for()
+                    exit_dlg_n72.get_by_role("button", name="Sair para Aprender").click()
+                    page.wait_for_url("**/estudar/aprender")
+                    ctx_nic72_err.set_offline(False)
+
+                    kept_xp_after_exit = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['xp_events', 'questions'], 'readonly');
+                            const xpAll = tx.objectStore('xp_events').getAll();
+                            const qCnt = tx.objectStore('questions').count();
+                            tx.oncomplete = () => {
+                              db.close();
+                              resolve({
+                                xpIds: xpAll.result.map(x => x.id),
+                                questions: qCnt.result,
+                              });
+                            };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert kept_xp_after_exit == {
+                        "xpIds": ["xp-nic72-exit-keep"],
+                        "questions": 0,
+                    }, kept_xp_after_exit
+
+                    assert_strict_world_copy(page, "nic72_error_matrix")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic72_error_matrix")
+                    assert_no_q18_terms(page, "nic72_error_matrix")
+                    ctx_nic72_err.close()
+
+                    results["scenarios"]["nic72_learning_mode_t21_t22_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyCatalogCalmVerified": True,
+                        "offlineWithoutCacheSingleAlert": True,
+                        "offlineWithCacheOpenedZen": True,
+                        "notFoundFallbackVerified": True,
+                        "exitMidLessonPreservedPreviousXp": True,
+                        "questionsTableUntouched": True,
+                        "overflowPx": {"empty": empty_ov_n72, "notFound": not_found_ov_n72},
                     }
             finally:
                 browser.close()
