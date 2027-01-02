@@ -15,6 +15,7 @@ import {
 import { MockExamRunSchema } from './mock-exam.schema';
 import { ErrorEntrySchema } from './error-notebook.schema';
 import { FlashcardDeckSchema, FlashcardSchema } from './flashcards.schema';
+import { GamificationCivilDateSchema, XpSourceSchema } from './gamification.schema';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -130,6 +131,10 @@ export const BackupXpEventSchema = z
     idempotencyKey: z.string().min(1).max(200),
     points: z.number().int().nonnegative().max(1_000_000),
     reason: z.string().min(1).max(120),
+    source: XpSourceSchema.optional(),
+    amount: z.number().finite().int().positive().max(1_000_000).optional(),
+    civilDate: GamificationCivilDateSchema.optional(),
+    referenceId: LOCAL_ENTITY_ID_SCHEMA.optional(),
   })
   .strict();
 

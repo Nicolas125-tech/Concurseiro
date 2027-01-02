@@ -37,3 +37,4 @@ export * from './mock-exam.schema';
 export * from './error-notebook.schema';
 export * from './flashcards.schema';
 export * from './focus-timer.schema';
+export * from './gamification.schema';
