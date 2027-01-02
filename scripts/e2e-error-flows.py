@@ -93,7 +93,7 @@ def attach_monitors(
             return
         text = str(msg.text)
         if ignore_expected_mock_network_errors and "Failed to load resource:" in text:
-            if any(token in text for token in ("401", "429", "ERR_CONNECTION_REFUSED", "ERR_FAILED", "ERR_TIMED_OUT")):
+            if any(token in text for token in ("401", "429", "500", "ERR_CONNECTION_REFUSED", "ERR_FAILED", "ERR_TIMED_OUT", "ERR_INTERNET_DISCONNECTED")):
                 return
         console_errors.append(text)
 
@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 120, snapshot_db["version"]
+                assert snapshot_db["version"] == 130, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 120, nic58_db_counts
+                assert nic58_db_counts["version"] == 130, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 120, nic60_db_ver
+                    assert nic60_db_ver["version"] == 130, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3570,7 +3570,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic62_db_ver == {
-                        "version": 120,
+                        "version": 130,
                         "hasAttempts": True,
                         "hasReports": True,
                     }, nic62_db_ver
@@ -4591,7 +4591,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic64_db_info == {"version": 120, "hasMockRuns": True}, nic64_db_info
+                    assert nic64_db_info == {"version": 130, "hasMockRuns": True}, nic64_db_info
 
                     # Flow A: Cebraspe + Prova real em T-25 -> T-26 -> T-27
                     page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
@@ -4933,7 +4933,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic65_db_info == {"version": 120, "hasErrorEntries": True}, nic65_db_info
+                    assert nic65_db_info == {"version": 130, "hasErrorEntries": True}, nic65_db_info
 
                     page.goto(f"{base_url}/revisar/erros", wait_until="networkidle")
                     page.get_by_text("Questão importada da caixa de simulados sobre revogação.").wait_for()
@@ -5232,7 +5232,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic66_db_info == {
-                        "version": 120,
+                        "version": 130,
                         "hasDecks": True,
                         "hasCards": True,
                     }, nic66_db_info
@@ -5579,7 +5579,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic67_db_info == {
-                        "version": 120,
+                        "version": 130,
                         "hasSubjectIdx": True,
                         "hasStartedIdx": True,
                         "hasModeIdx": True,
@@ -6026,7 +6026,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic68_db_info == {
-                        "version": 120,
+                        "version": 130,
                         "hasCompoundKey": True,
                         "hasSourceIdx": True,
                         "hasCivilDateIdx": True,
@@ -6587,6 +6587,391 @@ def run_suite() -> dict[str, Any]:
                         "invalidRouteFallbackToHoje": True,
                         "partialMockHistoryFailureIsolatedSingleAlert": True,
                         "overflowPx": {"error": err_ov_nic69, "partial": partial_ov_nic69},
+                    }
+
+                    # 40. NIC-71 upgrade real Dexie v12 -> v13 + snapshot guara_pre_migration_v13 + cache offline + zero AI calls
+                    ctx_nic71 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic71.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    seed_v12_url = f"{base_url}/__seed-v12"
+
+                    def _serve_seed_html(route: Any) -> None:
+                        route.fulfill(
+                            status=200,
+                            content_type="text/html; charset=utf-8",
+                            body="<!doctype html><html><body>seed-v12</body></html>",
+                        )
+
+                    page.route(seed_v12_url, _serve_seed_html)
+                    page.goto(seed_v12_url, wait_until="domcontentloaded")
+
+                    # Cria banco real na versão 12 (Dexie 120) antes de qualquer script do app abrir o IndexedDB
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db', 120);
+                          req.onupgradeneeded = () => {
+                            const db = req.result;
+                            const s1 = db.createObjectStore('app_settings', { keyPath: 'id' });
+                            s1.createIndex('accountId', 'accountId');
+                            s1.createIndex('[accountId+key]', ['accountId', 'key'], { unique: true });
+                            s1.createIndex('updatedAt', 'updatedAt');
+                            const s2 = db.createObjectStore('exam_profiles', { keyPath: 'id' });
+                            s2.createIndex('accountId', 'accountId');
+                            s2.createIndex('status', 'status');
+                            s2.createIndex('updatedAt', 'updatedAt');
+                            s2.createIndex('[accountId+updatedAt]', ['accountId', 'updatedAt']);
+                            for (const name of ['subjects','topics','exam_topic_links','session_logs','activities','ai_provider_configs','ai_task_routes','exam_packages','shared_passages','questions','question_assets','study_blocks','question_attempts','question_reports','mock_exam_runs','error_entries','flashcard_decks','flashcards','sync_outbox']) {
+                              const st = db.createObjectStore(name, { keyPath: 'id' });
+                              st.createIndex('accountId', 'accountId');
+                            }
+                            const xp = db.createObjectStore('xp_events', { keyPath: 'id' });
+                            xp.createIndex('accountId', 'accountId');
+                            xp.createIndex('[accountId+idempotencyKey]', ['accountId', 'idempotencyKey'], { unique: true });
+                            xp.createIndex('[accountId+source]', ['accountId', 'source']);
+                            xp.createIndex('[accountId+civilDate]', ['accountId', 'civilDate']);
+                            xp.createIndex('[accountId+updatedAt]', ['accountId', 'updatedAt']);
+                            xp.createIndex('createdAt', 'createdAt');
+                            db.createObjectStore('schema_migrations', { keyPath: 'version' });
+                          };
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['xp_events', 'schema_migrations'], 'readwrite');
+                            tx.objectStore('xp_events').put({
+                              id: 'xp-v12-e2e-keep', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, source: 'quick_log', amount: 25,
+                              civilDate: nowIso.slice(0, 10), idempotencyKey: 'xp-v12-e2e-keep',
+                              points: 25, reason: 'quick_log',
+                            });
+                            for (let v = 1; v <= 12; v += 1) {
+                              tx.objectStore('schema_migrations').put({
+                                version: v, appliedAt: nowIso, checksum: 'seed-v12',
+                              });
+                            }
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.unroute(seed_v12_url, _serve_seed_html)
+
+                    # Reabre o app (dispara snapshot guara_pre_migration_v13 e upgrade v12 -> v13)
+                    enter_local_mode(page, base_url)
+                    nic71_db_info = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            try {
+                              const db = req.result;
+                              const tx = db.transaction(['schema_migrations', 'xp_events', 'learning_lesson_cache', 'learning_progress'], 'readonly');
+                              const cacheStore = tx.objectStore('learning_lesson_cache');
+                              const progStore = tx.objectStore('learning_progress');
+                              const cacheCompoundUnique = cacheStore.indexNames.contains('[accountId+cacheKey]') && cacheStore.index('[accountId+cacheKey]').unique;
+                              const cacheTopicIdx = cacheStore.indexNames.contains('[accountId+topicId]');
+                              const cacheKindIdx = cacheStore.indexNames.contains('[accountId+kind]');
+                              const cacheCreatedIdx = cacheStore.indexNames.contains('createdAt');
+                              const cacheGlobalUnique = Array.from(cacheStore.indexNames).some(n => n === 'cacheKey' && cacheStore.index(n).unique);
+                              const progCompoundUnique = progStore.indexNames.contains('[accountId+topicId]') && progStore.index('[accountId+topicId]').unique;
+                              const progMasteryIdx = progStore.indexNames.contains('[accountId+masteryLevel]');
+                              const progUpdatedIdx = progStore.indexNames.contains('updatedAt');
+                              const progGlobalUnique = Array.from(progStore.indexNames).some(n => n === 'topicId' && progStore.index(n).unique);
+                              const migReq = tx.objectStore('schema_migrations').getAll();
+                              const xpReq = tx.objectStore('xp_events').get('xp-v12-e2e-keep');
+                              tx.oncomplete = () => {
+                                try {
+                                  const out = {
+                                    version: db.version,
+                                    migrations: migReq.result.map(m => m.version).sort((a, b) => a - b),
+                                    keptXpId: xpReq.result ? xpReq.result.id : null,
+                                    cacheCompoundUnique,
+                                    cacheTopicIdx,
+                                    cacheKindIdx,
+                                    cacheCreatedIdx,
+                                    cacheGlobalUnique,
+                                    progCompoundUnique,
+                                    progMasteryIdx,
+                                    progUpdatedIdx,
+                                    progGlobalUnique,
+                                  };
+                                  db.close();
+                                  const snapReq = indexedDB.open('guara_pre_migration_v13');
+                                  snapReq.onsuccess = () => {
+                                    try {
+                                      const sdb = snapReq.result;
+                                      const stx = sdb.transaction('snapshots', 'readonly');
+                                      const sget = stx.objectStore('snapshots').get('latest');
+                                      sget.onsuccess = () => {
+                                        const snap = sget.result;
+                                        out.snapshotFrom = snap ? snap.fromVersion : null;
+                                        out.snapshotTo = snap ? snap.toVersion : null;
+                                        out.snapshotXpCount = snap && snap.tables && snap.tables.xp_events ? snap.tables.xp_events.length : 0;
+                                        sdb.close();
+                                        resolve(out);
+                                      };
+                                      sget.onerror = () => { sdb.close(); reject(sget.error); };
+                                    } catch (err) {
+                                      reject(err);
+                                    }
+                                  };
+                                  snapReq.onerror = () => reject(snapReq.error);
+                                } catch (err) {
+                                  db.close();
+                                  reject(err);
+                                }
+                              };
+                              tx.onerror = () => { db.close(); reject(tx.error); };
+                            } catch (err) {
+                              reject(err);
+                            }
+                          };
+                        })"""
+                    )
+                    assert nic71_db_info == {
+                        "version": 130,
+                        "migrations": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+                        "keptXpId": "xp-v12-e2e-keep",
+                        "cacheCompoundUnique": True,
+                        "cacheTopicIdx": True,
+                        "cacheKindIdx": True,
+                        "cacheCreatedIdx": True,
+                        "cacheGlobalUnique": False,
+                        "progCompoundUnique": True,
+                        "progMasteryIdx": True,
+                        "progUpdatedIdx": True,
+                        "progGlobalUnique": False,
+                        "snapshotFrom": 12,
+                        "snapshotTo": 13,
+                        "snapshotXpCount": 1,
+                    }, nic71_db_info
+
+                    # Semeia concurso ativo para que /estudar exiba os links de destino (incl. Aprender)
+                    seed_single_exam(page, "exam-nic71", "TRF-3 Analista")
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    page.get_by_role("link", name="Estudar").first.click()
+                    page.wait_for_url("**/estudar")
+                    page.locator('a[href="/estudar/aprender"]').first.wait_for()
+                    page.locator('a[href="/estudar/aprender"]').first.click()
+                    page.wait_for_url("**/estudar/aprender")
+                    page.get_by_role("heading", name="Aprender", exact=True).wait_for()
+                    assert page.locator("main button.guara-tactile-primary").count() == 1
+                    page.get_by_test_id("learning-empty-state").wait_for()
+                    page.get_by_role("button", name="Carregar lição offline").click()
+                    page.get_by_test_id("learning-cached-list").wait_for()
+                    page.get_by_test_id("learning-lesson-preview").wait_for()
+                    assert "Exercício de fixação — não é questão oficial de prova" in page.inner_text("main")
+
+                    # Desliga rede (offline: True) e navega SPA /hoje -> /estudar -> /estudar/aprender abrindo do cache
+                    ctx_nic71.set_offline(True)
+                    page.get_by_role("link", name="Hoje").first.click()
+                    page.wait_for_url("**/hoje")
+                    page.get_by_role("link", name="Estudar").first.click()
+                    page.wait_for_url("**/estudar")
+                    page.locator('a[href="/estudar/aprender"]').first.click()
+                    page.wait_for_url("**/estudar/aprender")
+                    page.get_by_test_id("learning-cached-list").wait_for()
+                    page.get_by_role("button", name="Abrir lição").first.click()
+                    page.get_by_test_id("learning-lesson-preview").wait_for()
+                    assert "Disponível offline" in page.inner_text("main")
+                    assert "Princípios da Administração Pública (LIMPE)" in page.inner_text("main")
+                    ctx_nic71.set_offline(False)
+
+                    # Confirma invariante AC-72: zero itens gravados em questions
+                    q_count_nic71 = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction('questions', 'readonly');
+                            const c = tx.objectStore('questions').count();
+                            c.onsuccess = () => { db.close(); resolve(c.result); };
+                            c.onerror = () => { db.close(); reject(c.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    assert q_count_nic71 == 0, q_count_nic71
+
+                    learn_light_h1 = measure_contrast(page, "h1")
+                    assert (learn_light_h1["ratio"] or 0) >= 4.5, learn_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    learn_dark_h1 = measure_contrast(page, "h1")
+                    assert (learn_dark_h1["ratio"] or 0) >= 4.5, learn_dark_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'light'; }")
+                    learn_ov = check_nic64_overflow(page, "nic71_learn_happy")
+                    assert_strict_world_copy(page, "nic71_learn_happy")
+                    assert_no_forbidden_copy(page, forbidden_patterns, "nic71_learn_happy")
+                    ctx_nic71.close()
+
+                    results["scenarios"]["nic71_learning_mode_offline_and_migration"] = {
+                        "status": "PASS",
+                        "dexieV12ToV13AndSnapshot": True,
+                        "offlineStarterAndCacheReopen": True,
+                        "questionsTableUntouched": True,
+                        "contrastLightDark": [learn_light_h1["ratio"], learn_dark_h1["ratio"]],
+                        "overflowPx": learn_ov,
+                    }
+
+                    # 41. NIC-71 matriz de erros (§7: cache corrompido, origin: real_exam, XSS escapado e falha offline/HTTP 500 mantendo cache acessível)
+                    class _Nic71FailHandler(http.server.BaseHTTPRequestHandler):
+                        def do_POST(self) -> None:
+                            body = b'{"error":{"message":"Simulated 500"}}'
+                            self.send_response(500)
+                            self.send_header("Content-Type", "application/json")
+                            self.send_header("Access-Control-Allow-Origin", "*")
+                            self.send_header("Content-Length", str(len(body)))
+                            self.end_headers()
+                            self.wfile.write(body)
+
+                        def do_OPTIONS(self) -> None:
+                            self.send_response(204)
+                            self.send_header("Access-Control-Allow-Origin", "*")
+                            self.send_header("Access-Control-Allow-Headers", "*")
+                            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+                            self.end_headers()
+
+                        def log_message(self, format: str, *args: Any) -> None:
+                            return
+
+                    fail_server = socketserver.TCPServer(("127.0.0.1", 0), _Nic71FailHandler)
+                    fail_port = fail_server.server_address[1]
+                    fail_thread = threading.Thread(target=fail_server.serve_forever, daemon=True)
+                    fail_thread.start()
+                    fail_base = f"http://127.0.0.1:{fail_port}"
+
+                    try:
+                        ctx_nic71_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                        page = ctx_nic71_err.new_page()
+                        attach_monitors(
+                            page,
+                            base_url,
+                            console_errors,
+                            page_errors,
+                            external_requests,
+                            allowed_mock_prefixes=(fail_base,),
+                            ignore_expected_mock_network_errors=True,
+                        )
+                        enter_local_mode(page, base_url)
+
+                        # Semeia: 1 registro corrompido, 1 com origin: real_exam, 1 válido com XSS, 1 erro em error_entries e 1 provedor IA apontando para HTTP 500
+                        page.evaluate(
+                            """(failUrl) => new Promise((resolve, reject) => {
+                              const nowIso = new Date().toISOString();
+                              const req = indexedDB.open('guara_local_db');
+                              req.onsuccess = () => {
+                                const db = req.result;
+                                const tx = db.transaction(['learning_lesson_cache', 'error_entries', 'ai_provider_configs'], 'readwrite');
+                                const cache = tx.objectStore('learning_lesson_cache');
+                                cache.put({
+                                  id: 'corrupt-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, cacheKey: 'core:corrupt-1', title: 'Quebrada',
+                                });
+                                cache.put({
+                                  id: 'bad-real-exam-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, subjectId: 'subj-adm', topicId: 'top-limpe',
+                                  kind: 'core', title: 'Contaminada real_exam', estimatedMinutes: 4,
+                                  cacheKey: 'core:bad-real-exam',
+                                  cards: [{ id: 'c1', title: 'T', body: 'B' }],
+                                  exercises: [{
+                                    id: 'e-bad', origin: 'real_exam', format: 'true_false',
+                                    prompt: 'Tentativa proibida', options: ['Certo', 'Errado'],
+                                    correctAnswer: 'Certo', hint: 'H', explanationDetailed: 'D', explanationConcise: 'C',
+                                  }],
+                                });
+                                cache.put({
+                                  id: 'safe-xss-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, subjectId: 'subj-adm', topicId: 'top-limpe',
+                                  kind: 'core', title: 'Lição <script>window.__guaraXss=1</script>', estimatedMinutes: 4,
+                                  cacheKey: 'core:safe-xss',
+                                  cards: [{ id: 'cx', title: 'Card', body: '<img src=x onerror="window.__guaraXss=2">' }],
+                                  exercises: [{
+                                    id: 'ex-xss', origin: 'learning_fixation', format: 'true_false',
+                                    prompt: 'Teste seguro <script>window.__guaraXss=3</script>', options: ['Certo', 'Errado'],
+                                    correctAnswer: 'Certo', hint: 'H', explanationDetailed: 'D', explanationConcise: 'C',
+                                  }],
+                                });
+                                tx.objectStore('error_entries').put({
+                                  id: 'err-nic71-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, subjectId: 'subj-adm', topicId: 'top-limpe',
+                                  promptSummary: 'Erro em publicidade para reforço', reason: 'theory_gap',
+                                  status: 'active', cadenceStep: 0, consecutiveHits: 0,
+                                  nextReviewDate: nowIso.slice(0, 10), idempotencyKey: 'err-nic71-1',
+                                });
+                                tx.objectStore('ai_provider_configs').put({
+                                  id: 'prov-nic71-500', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, name: 'Mock 500', kind: 'openai_compatible',
+                                  baseUrl: failUrl, models: ['mock-model'], enabled: true, hasSecret: false,
+                                  persistSecretOptIn: false, timeoutMs: 5000,
+                                });
+                                tx.oncomplete = () => { db.close(); resolve(true); };
+                                tx.onerror = () => { db.close(); reject(tx.error); };
+                              };
+                              req.onerror = () => reject(req.error);
+                            })""",
+                            fail_base,
+                        )
+
+                        page.goto(f"{base_url}/estudar/aprender?topicId=top-limpe", wait_until="networkidle")
+                        notice = page.get_by_test_id("learning-corrupted-notice")
+                        notice.wait_for()
+                        assert "2 registros inválidos" in notice.inner_text(), notice.inner_text()
+                        assert page.locator('[data-testid="learning-open-lesson-corrupt-1"]').count() == 0
+                        assert page.locator('[data-testid="learning-open-lesson-bad-real-exam-e2e"]').count() == 0
+
+                        # Abre payload XSS escapado e verifica zero execução
+                        page.get_by_test_id("learning-open-lesson-safe-xss-e2e").click()
+                        preview_text = page.get_by_test_id("learning-lesson-preview").inner_text()
+                        assert '<img src=x onerror="window.__guaraXss=2">' in preview_text, preview_text
+                        assert page.evaluate("() => window.__guaraXss === undefined") is True
+
+                        # Falha HTTP 500 ao gerar reforço -> 1 role="alert" com CTA /config/ia mantendo cache acessível
+                        page.get_by_role("button", name="Gerar reforço com meus erros").click()
+                        page.locator('[role="alert"]').wait_for()
+                        assert page.locator('[role="alert"]').count() == 1
+                        assert page.get_by_role("link", name="Configurar IA").get_attribute("href") == "/config/ia"
+                        assert page.get_by_test_id("learning-open-lesson-safe-xss-e2e").is_visible()
+
+                        # Falha offline ao gerar reforço -> 1 role="alert" mantendo cache acessível
+                        ctx_nic71_err.set_offline(True)
+                        page.get_by_role("button", name="Gerar reforço com meus erros").click()
+                        page.wait_for_function(
+                            "() => document.querySelectorAll('[role=\"alert\"]').length === 1 && document.querySelector('[role=\"alert\"]').textContent.toLowerCase().includes('sem conexão')"
+                        )
+                        assert page.get_by_test_id("learning-open-lesson-safe-xss-e2e").is_visible()
+                        ctx_nic71_err.set_offline(False)
+
+                        # Confirma questions permanece vazia (AC-72)
+                        q_count_err = page.evaluate(
+                            """() => new Promise((resolve, reject) => {
+                              const req = indexedDB.open('guara_local_db');
+                              req.onsuccess = () => {
+                                const db = req.result;
+                                const tx = db.transaction('questions', 'readonly');
+                                const c = tx.objectStore('questions').count();
+                                c.onsuccess = () => { db.close(); resolve(c.result); };
+                                c.onerror = () => { db.close(); reject(c.error); };
+                              };
+                              req.onerror = () => reject(req.error);
+                            })"""
+                        )
+                        assert q_count_err == 0, q_count_err
+
+                        err_ov_nic71 = check_nic64_overflow(page, "nic71_learn_error_matrix")
+                        assert_strict_world_copy(page, "nic71_learn_error_matrix")
+                        assert_no_forbidden_copy(page, forbidden_patterns, "nic71_learn_error_matrix")
+                        ctx_nic71_err.close()
+                    finally:
+                        fail_server.shutdown()
+                        fail_server.server_close()
+
+                    results["scenarios"]["nic71_learning_mode_error_matrix"] = {
+                        "status": "PASS",
+                        "corruptAndRealExamDiscarded": True,
+                        "xssEscapedZeroExecution": True,
+                        "aiHttp500AndOfflineSingleAlertWithCacheAccessible": True,
+                        "questionsTableUntouched": True,
+                        "overflowPx": err_ov_nic71,
                     }
             finally:
                 browser.close()
