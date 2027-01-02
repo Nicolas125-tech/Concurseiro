@@ -6219,6 +6219,375 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic68,
                     }
                     ctx_nic68_err.close()
+
+                    # 38. NIC-69 fluxo feliz (T-18 1 único Hero --surface-ink, ocultar/reordenar/reload/restaurar, teclado/aria-live, G-06, T-19 dados reais e T-27)
+                    ctx_nic69 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic69.new_page()
+                    page.add_init_script(
+                        """(() => {
+                          window.__guaraCls = 0;
+                          try {
+                            new PerformanceObserver((list) => {
+                              for (const entry of list.getEntries()) {
+                                if (!entry.hadRecentInput) window.__guaraCls += entry.value;
+                              }
+                            }).observe({ type: 'layout-shift', buffered: true });
+                          } catch {}
+                        })();"""
+                    )
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic69", "TRF-3 Analista")
+
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const now = new Date();
+                          const nowIso = now.toISOString();
+                          const today = nowIso.slice(0, 10);
+                          const examDateObj = new Date(now.getTime() + 10 * 86400000);
+                          const examDate = examDateObj.toISOString().slice(0, 10);
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(
+                              ['exam_profiles', 'subjects', 'question_attempts', 'session_logs', 'mock_exam_runs', 'xp_events'],
+                              'readwrite',
+                            );
+                            const examReq = tx.objectStore('exam_profiles').get('exam-nic69');
+                            examReq.onsuccess = () => {
+                              if (examReq.result) {
+                                tx.objectStore('exam_profiles').put({
+                                  ...examReq.result,
+                                  examDate,
+                                  cutoffScore: 60,
+                                });
+                              }
+                            };
+                            tx.objectStore('subjects').put({
+                              id: 'subj-nic69-adm', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'direito-adm-nic69',
+                              weight: 'high', name: 'Direito Administrativo',
+                            });
+                            tx.objectStore('question_attempts').put({
+                              id: 'att-nic69-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, sessionId: 'sess-nic69', examProfileId: 'exam-nic69',
+                              questionId: 'q-nic69-1', subjectId: 'subj-nic69-adm', isCorrect: true,
+                              struckOptions: [], elapsedMs: 9000, idempotencyKey: 'att-nic69-1',
+                            });
+                            tx.objectStore('question_attempts').put({
+                              id: 'att-nic69-2-annulled', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, sessionId: 'sess-nic69', examProfileId: 'exam-nic69',
+                              questionId: 'q-nic69-2', subjectId: 'subj-nic69-adm', isCorrect: null,
+                              struckOptions: [], elapsedMs: 7000, idempotencyKey: 'att-nic69-2',
+                            });
+                            tx.objectStore('session_logs').put({
+                              id: 'log-nic69-study', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, startedAt: nowIso,
+                              idempotencyKey: 'log-nic69-study', totalQuestions: 0, correctQuestions: 0,
+                              subjectQuery: 'Estudo livre', mode: 'free_study', focusCategory: 'study',
+                              durationSeconds: 5400, durationMinutes: 90,
+                            });
+                            tx.objectStore('session_logs').put({
+                              id: 'log-nic69-work', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, startedAt: nowIso,
+                              idempotencyKey: 'log-nic69-work', totalQuestions: 0, correctQuestions: 0,
+                              subjectQuery: 'Trabalho livre', mode: 'free_work', focusCategory: 'work',
+                              durationSeconds: 1800, durationMinutes: 30,
+                            });
+                            tx.objectStore('mock_exam_runs').put({
+                              id: 'mock-nic69-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examProfileId: 'exam-nic69',
+                              format: 'cebraspe', mode: 'real_exam', status: 'completed',
+                              questionIds: ['q-nic69-1'], answers: {}, durationMs: 600000,
+                              startedAt: nowIso, targetEndAtMs: 0, finishedAt: nowIso,
+                              score: {
+                                totalQuestions: 20, answeredCount: 20, correctCount: 16, wrongCount: 4,
+                                blankCount: 0, annulledCount: 0, netScore: 12, netPercent: 64,
+                                cutoffDiff: 4, avgSecondsPerQuestion: 30,
+                              },
+                              idempotencyKey: 'mock-nic69-1',
+                            });
+                            tx.objectStore('xp_events').put({
+                              id: 'xp-nic69-1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, source: 'question_answered', amount: 10,
+                              civilDate: today, idempotencyKey: 'xp-nic69-1', points: 10,
+                              reason: 'question_answered',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    page.get_by_test_id("daily-trail-section").wait_for()
+                    page.get_by_test_id("home-block-subject_accuracy").wait_for()
+                    t18_interactive_ms = page.evaluate("() => performance.now()")
+                    t18_cls = page.evaluate("() => Number((window.__guaraCls || 0).toFixed(4))")
+                    assert t18_interactive_ms < 2000, f"T-18 interativa acima de 2s: {t18_interactive_ms}"
+                    assert t18_cls < 0.1, f"T-18 CLS acima de 0.1: {t18_cls}"
+
+                    # Exatamente 1 Hero --surface-ink e 1 botão primário preenchido em T-18
+                    ink_check = page.evaluate(
+                        """() => {
+                          const heroes = document.querySelectorAll('.guara-hero-surface').length;
+                          const heroEl = document.querySelector('.guara-hero-surface');
+                          const heroBg = heroEl ? getComputedStyle(heroEl).backgroundColor : '';
+                          let sameInkBlocks = 0;
+                          for (const sec of document.querySelectorAll('main section, main article')) {
+                            if (getComputedStyle(sec).backgroundColor === heroBg && heroBg !== '') {
+                              sameInkBlocks += 1;
+                            }
+                          }
+                          const primaryBtns = document.querySelectorAll('main button.guara-tactile-primary').length;
+                          return { heroes, sameInkBlocks, primaryBtns };
+                        }"""
+                    )
+                    assert ink_check == {"heroes": 1, "sameInkBlocks": 1, "primaryBtns": 1}, ink_check
+
+                    canonical_order = ["consistency_28d", "weekly_goals", "exam_countdown", "subject_accuracy"]
+                    actual_order = page.evaluate(
+                        "() => Array.from(document.querySelectorAll('[data-home-block-key]')).map(el => el.getAttribute('data-home-block-key'))"
+                    )
+                    assert actual_order == canonical_order, actual_order
+
+                    # Personalizar blocos: ocultar 1, reordenar outro por teclado (foco preservado + aria-live), reload e Restaurar padrão
+                    page.get_by_role("button", name="Personalizar blocos").click()
+                    customizer = page.get_by_test_id("home-blocks-customizer")
+                    customizer.wait_for()
+                    customizer.get_by_role("switch", name="Exibir Contagem regressiva").click()
+                    page.wait_for_function("() => !document.querySelector('[data-testid=\"home-block-exam_countdown\"]')")
+
+                    move_up_btn = customizer.get_by_role("button", name="Subir Acerto por matéria")
+                    move_up_btn.focus()
+                    page.keyboard.press("Enter")
+                    live_txt = customizer.get_by_test_id("home-blocks-live-status").inner_text()
+                    assert "Acerto por matéria" in live_txt and "posição 3 de 4" in live_txt, live_txt
+                    focused_label = page.evaluate("() => document.activeElement?.getAttribute('aria-label') || ''")
+                    assert focused_label == "Subir Acerto por matéria", focused_label
+
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("home-block-subject_accuracy").wait_for()
+                    assert page.locator('[data-testid="home-block-exam_countdown"]').count() == 0
+                    persisted_order = page.evaluate(
+                        "() => Array.from(document.querySelectorAll('[data-home-block-key]')).map(el => el.getAttribute('data-home-block-key'))"
+                    )
+                    assert persisted_order == ["consistency_28d", "weekly_goals", "subject_accuracy"], persisted_order
+
+                    page.get_by_role("button", name="Personalizar blocos").click()
+                    page.get_by_test_id("home-blocks-customizer").get_by_role("button", name="Restaurar padrão").click()
+                    page.get_by_test_id("home-block-exam_countdown").wait_for()
+                    restored_order = page.evaluate(
+                        "() => Array.from(document.querySelectorAll('[data-home-block-key]')).map(el => el.getAttribute('data-home-block-key'))"
+                    )
+                    assert restored_order == canonical_order, restored_order
+
+                    t18_light_h1 = measure_contrast(page, "h1")
+                    assert (t18_light_h1["ratio"] or 0) >= 4.5, t18_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(100)
+                    t18_dark_h1 = measure_contrast(page, "h1")
+                    assert (t18_dark_h1["ratio"] or 0) >= 4.5, t18_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    t18_ov = check_nic64_overflow(page, "nic69_t18")
+                    assert_strict_world_copy(page, "nic69_t18")
+
+                    # G-06 Fechamento do dia -> GamificationSummaryStrip + guara-celebration.svg + voltar para /hoje
+                    page.get_by_role("button", name="4. Fechar o dia").click()
+                    g06 = page.get_by_role("dialog", name="Fechamento do dia")
+                    g06.wait_for()
+                    g06.get_by_test_id("gamification-summary-compact").wait_for()
+                    mascot_alt = g06.get_by_role("img").get_attribute("alt") or ""
+                    assert 0 < len(mascot_alt) <= 125, mascot_alt
+                    assert "NaN" not in g06.inner_text()
+                    g06.get_by_role("button", name="Voltar para Hoje").click()
+                    g06.wait_for(state="hidden")
+                    assert "/hoje" in page.url
+
+                    # T-19 Desempenho com dados 100% reais
+                    page.goto(f"{base_url}/hoje/desempenho", wait_until="networkidle")
+                    page.get_by_role("heading", name="Desempenho").wait_for()
+                    assert page.locator("h1").count() == 1
+                    assert page.get_by_test_id("gamification-grid-28d").locator("[data-streak-status]").count() == 28
+                    assert page.locator('[data-testid="gamification-grid-28d"]').count() == 1
+                    acc_text = page.get_by_test_id("perf-subject-accuracy").inner_text()
+                    assert "Direito Administrativo" in acc_text and "1/1" in acc_text and "100%" in acc_text, acc_text
+                    hrs_text = page.get_by_test_id("perf-weekly-hours").inner_text()
+                    assert "Estudo" in hrs_text and "1h 30min" in hrs_text and "Trabalho" in hrs_text and "30 min" in hrs_text, hrs_text
+                    mock_text = page.get_by_test_id("perf-mock-history").inner_text()
+                    assert "+4,0 acima do corte" in mock_text, mock_text
+
+                    t19_body_lower = page.inner_text("main").lower()
+                    for banned_q18 in ("ranking", "leaderboard", "loja virtual", "moedas", "corações", "vidas"):
+                        assert banned_q18 not in t19_body_lower, f"Termo Q18 proibido encontrado em T-19: {banned_q18}"
+                    assert_strict_world_copy(page, "nic69_t19")
+
+                    t19_light_h1 = measure_contrast(page, "h1")
+                    assert (t19_light_h1["ratio"] or 0) >= 4.5, t19_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(100)
+                    t19_dark_h1 = measure_contrast(page, "h1")
+                    assert (t19_dark_h1["ratio"] or 0) >= 4.5, t19_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+                    t19_ov = check_nic64_overflow(page, "nic69_t19")
+
+                    # Link para T-27 (Boletim de simulados)
+                    page.get_by_test_id("mock-history-row-mock-nic69-1").get_by_role("link", name="Ver boletim").click()
+                    page.wait_for_url("**/estudar/simulado/boletim?id=mock-nic69-1")
+
+                    results["scenarios"]["nic69_dashboard_happy"] = {
+                        "status": "PASS",
+                        "t18SingleHeroInkAndCta": ink_check,
+                        "t18InteractiveMs": round(t18_interactive_ms, 1),
+                        "t18Cls": t18_cls,
+                        "keyboardReorderFocusPreserved": True,
+                        "layoutReloadPersistedAndRestored": True,
+                        "g06SummaryAndMascotAltLen": len(mascot_alt),
+                        "t19RealMetricsAndT27Link": True,
+                        "t18ContrastLightDark": [t18_light_h1["ratio"], t18_dark_h1["ratio"]],
+                        "t19ContrastLightDark": [t19_light_h1["ratio"], t19_dark_h1["ratio"]],
+                        "overflowPx": {"t18": t18_ov, "t19": t19_ov},
+                    }
+                    ctx_nic69.close()
+
+                    # 39. NIC-69 matriz de erros (§7: estado vazio calmo, home_layout_prefs corrompido, ocultar todos os blocos, rota /hoje/inexistente e falha parcial de listMockHistoryUseCase)
+                    ctx_nic69_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic69_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+
+                    # 7.1 Conta nova / estados vazios calmos em T-18 e T-19
+                    page.get_by_test_id("today-empty-state").wait_for()
+                    assert "NaN" not in page.inner_text("main") and "-Infinity" not in page.inner_text("main")
+                    page.goto(f"{base_url}/hoje/desempenho", wait_until="networkidle")
+                    page.get_by_test_id("perf-subject-accuracy-empty").wait_for()
+                    page.get_by_test_id("perf-mock-history-empty").wait_for()
+                    empty_t19 = page.inner_text("main")
+                    assert "0 min" in empty_t19 and "Nível 1" in empty_t19 and "0%" in empty_t19, empty_t19
+                    assert "NaN" not in empty_t19 and "-Infinity" not in empty_t19
+
+                    # 7.2 home_layout_prefs corrompido (JSON malformado e chave desconhecida)
+                    seed_single_exam(page, "exam-nic69-err", "TRF-3 Analista")
+                    for bad_value in ("{corrompido!", json.dumps({"blocks": [{"key": "hack", "order": 99}]})):
+                        page.evaluate(
+                            """(val) => new Promise((resolve, reject) => {
+                              const nowIso = new Date().toISOString();
+                              const req = indexedDB.open('guara_local_db');
+                              req.onsuccess = () => {
+                                const db = req.result;
+                                const tx = db.transaction('app_settings', 'readwrite');
+                                tx.objectStore('app_settings').put({
+                                  id: 'bad-home-layout-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                                  deletedAt: null, revision: 1, key: 'home_layout_prefs', value: val,
+                                });
+                                tx.oncomplete = () => { db.close(); resolve(true); };
+                                tx.onerror = () => { db.close(); reject(tx.error); };
+                              };
+                              req.onerror = () => reject(req.error);
+                            })""",
+                            bad_value,
+                        )
+                        page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                        page.get_by_test_id("home-block-consistency_28d").wait_for()
+                        recovered_order = page.evaluate(
+                            "() => Array.from(document.querySelectorAll('[data-home-block-key]')).map(el => el.getAttribute('data-home-block-key'))"
+                        )
+                        assert recovered_order == ["consistency_28d", "weekly_goals", "exam_countdown", "subject_accuracy"], recovered_order
+
+                    # 7.4 Ocultar todos os blocos secundários em T-18
+                    page.get_by_role("button", name="Personalizar blocos").click()
+                    customizer_e = page.get_by_test_id("home-blocks-customizer")
+                    for label in (
+                        "Exibir Constância 28 dias",
+                        "Exibir Metas da semana",
+                        "Exibir Contagem regressiva",
+                        "Exibir Acerto por matéria",
+                    ):
+                        customizer_e.get_by_role("switch", name=label).click()
+                    page.get_by_test_id("home-blocks-all-hidden").wait_for()
+                    assert page.get_by_test_id("daily-trail-section").is_visible()
+                    assert page.get_by_role("button", name="Personalizar blocos").is_visible()
+                    page.get_by_test_id("home-blocks-all-hidden").get_by_role("button", name="Restaurar padrão").click()
+                    page.get_by_test_id("home-block-consistency_28d").wait_for()
+
+                    # 7.5 Rota inválida /hoje/inexistente
+                    page.goto(f"{base_url}/hoje/inexistente", wait_until="networkidle")
+                    page.get_by_role("heading", name="Página não encontrada").wait_for()
+                    page.get_by_text("Ir para Hoje", exact=True).click()
+                    page.wait_for_url("**/hoje")
+                    err_ov_nic69 = check_nic64_overflow(page, "nic69_error_matrix")
+                    assert_strict_world_copy(page, "nic69_error_matrix")
+                    ctx_nic69_err.close()
+
+                    # 7.3 Falha parcial real em listMockHistoryUseCase (rejeição IndexedDB de mock_exam_runs)
+                    ctx_nic69_partial = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic69_partial.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic69-partial", "TRF-3 Analista")
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['subjects', 'question_attempts', 'session_logs'], 'readwrite');
+                            tx.objectStore('subjects').put({
+                              id: 'subj-p1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, canonicalKey: 'adm-p1', weight: 'high',
+                              name: 'Direito Administrativo',
+                            });
+                            tx.objectStore('question_attempts').put({
+                              id: 'att-p1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, sessionId: 'sess-p1', examProfileId: 'exam-nic69-partial',
+                              questionId: 'q-p1', subjectId: 'subj-p1', isCorrect: true,
+                              struckOptions: [], elapsedMs: 5000, idempotencyKey: 'att-p1',
+                            });
+                            tx.objectStore('session_logs').put({
+                              id: 'log-p1', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, startedAt: nowIso,
+                              idempotencyKey: 'log-p1', totalQuestions: 0, correctQuestions: 0,
+                              subjectQuery: 'Estudo livre', mode: 'free_study', focusCategory: 'study',
+                              durationSeconds: 3600, durationMinutes: 60,
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.add_init_script(
+                        """(() => {
+                          const origGetAll = IDBIndex.prototype.getAll;
+                          IDBIndex.prototype.getAll = function (...args) {
+                            if (this.objectStore && this.objectStore.name === 'mock_exam_runs') {
+                              throw new DOMException('Simulated mock_exam_runs read failure', 'AbortError');
+                            }
+                            return origGetAll.apply(this, args);
+                          };
+                        })();"""
+                    )
+                    page.goto(f"{base_url}/hoje/desempenho", wait_until="networkidle")
+                    page.get_by_test_id("perf-mock-history").get_by_role("alert").wait_for()
+                    assert page.locator('[role="alert"]').count() == 1
+                    assert "1h" in page.get_by_test_id("perf-weekly-hours").inner_text()
+                    assert "1/1" in page.get_by_test_id("perf-subject-accuracy").inner_text()
+                    assert page.get_by_test_id("gamification-grid-28d").locator("[data-streak-status]").count() == 28
+                    assert "Nível 1" in page.inner_text("main")
+                    partial_ov_nic69 = check_nic64_overflow(page, "nic69_partial_failure")
+                    assert_strict_world_copy(page, "nic69_partial_failure")
+                    ctx_nic69_partial.close()
+
+                    results["scenarios"]["nic69_dashboard_error_matrix"] = {
+                        "status": "PASS",
+                        "emptyStatesCalmWithoutNaN": True,
+                        "corruptedHomeLayoutRecovered": True,
+                        "hideAllBlocksHeroAndResetAccessible": True,
+                        "invalidRouteFallbackToHoje": True,
+                        "partialMockHistoryFailureIsolatedSingleAlert": True,
+                        "overflowPx": {"error": err_ov_nic69, "partial": partial_ov_nic69},
+                    }
             finally:
                 browser.close()
     finally:

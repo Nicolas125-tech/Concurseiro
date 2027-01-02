@@ -402,3 +402,23 @@
 [data-reduced-motion='true'] .guara-gamification-bar-fill {
   transition-duration: var(--duration-instant);
 }
+
+.guara-accuracy-bar-success {
+  background-color: var(--success);
+}
+
+.guara-accuracy-bar-warning {
+  background-color: var(--warning);
+}
+
+.guara-accuracy-bar-danger {
+  background-color: var(--danger);
+}
+
+.guara-hours-bar-study {
+  background-color: var(--accent);
+}
+
+.guara-hours-bar-work {
+  background-color: var(--warning);
+}

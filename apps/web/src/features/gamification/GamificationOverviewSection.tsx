@@ -42,6 +42,8 @@ export interface GamificationOverviewSectionProps {
   readonly clock?: ClockPort;
   readonly idGenerator?: IdGeneratorPort;
   readonly accountId?: string;
+  readonly embedded?: boolean;
+  readonly hideStreakGrid?: boolean;
 }
 
 function formatDayMonth(civilDate: string): string {
@@ -89,6 +91,8 @@ export function GamificationOverviewSection({
   clock = SYSTEM_GAMIFICATION_CLOCK,
   idGenerator = CRYPTO_GAMIFICATION_ID_GEN,
   accountId: accountIdProp,
+  embedded = false,
+  hideStreakGrid = false,
 }: GamificationOverviewSectionProps) {
   const queryClient = useQueryClient();
   const storeAccountId = useUiStore((state) => state.activeAccountId);
@@ -218,7 +222,7 @@ export function GamificationOverviewSection({
 
   if (isLoading || !snapshot) {
     return (
-      <div className="guara-page py-12" role="status">
+      <div className={embedded ? 'py-6' : 'guara-page py-12'} role="status">
         <p className="text-sm text-muted-foreground">Carregando desempenho…</p>
       </div>
     );
@@ -229,23 +233,25 @@ export function GamificationOverviewSection({
   const levelScaleRatio = Math.min(1, Math.max(0, level.progressPercent / 100));
 
   return (
-    <div className="guara-page flex min-w-0 flex-col gap-8">
-      <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
-            Desempenho
-          </h1>
-          <p className="prose-measure text-sm text-muted-foreground">
-            Progresso 100% individual ligado à constância diária, metas e domínio real por matéria.
-          </p>
-        </div>
-        <Link
-          to="/hoje"
-          className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
-        >
-          Voltar para Hoje
-        </Link>
-      </header>
+    <div className={embedded ? 'flex min-w-0 flex-col gap-8' : 'guara-page flex min-w-0 flex-col gap-8'}>
+      {embedded ? null : (
+        <header className="flex flex-wrap items-end justify-between gap-4 border-b border-border pb-4">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h1 className="font-display text-3xl font-bold tracking-tight text-foreground">
+              Desempenho
+            </h1>
+            <p className="prose-measure text-sm text-muted-foreground">
+              Progresso 100% individual ligado à constância diária, metas e domínio real por matéria.
+            </p>
+          </div>
+          <Link
+            to="/hoje"
+            className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }))}
+          >
+            Voltar para Hoje
+          </Link>
+        </header>
+      )}
 
       {corruptedEventsCount > 0 ? (
         <p
@@ -339,6 +345,7 @@ export function GamificationOverviewSection({
         </dl>
       </section>
 
+      {hideStreakGrid ? null : (
       <section
         aria-label="Constância dos últimos 28 dias"
         className="flex min-w-0 flex-col gap-3 border-b border-border pb-6"
@@ -397,6 +404,7 @@ export function GamificationOverviewSection({
           </span>
         </div>
       </section>
+      )}
 
       <section
         aria-label="Metas diárias e semanais"

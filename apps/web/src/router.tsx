@@ -95,7 +95,7 @@ const LazyMyExamsPage = lazy(
   () => import('./features/world/MyExamsPage'),
 );
 const LazyTodayPage = lazy(
-  () => import('./features/today-trail/TodayPage'),
+  () => import('./features/dashboard/TodayPage'),
 );
 const LazyStudyHubOverviewPage = lazy(
   () => import('./features/questions-session/StudyHubOverviewPage'),
@@ -133,8 +133,8 @@ const LazyFlashcardsPage = lazy(
 const LazyStudyFocusSettingsPage = lazy(
   () => import('./features/focus-timer/StudyFocusSettingsPage'),
 );
-const LazyGamificationOverviewSection = lazy(
-  () => import('./features/gamification/GamificationOverviewSection'),
+const LazyPerformancePage = lazy(
+  () => import('./features/dashboard/PerformancePage'),
 );
 
 function RouteLoadingFallback() {
@@ -334,7 +334,7 @@ const appContentRoutes = ROUTES_CATALOG.filter(
       if (route.path === '/hoje/desempenho') {
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
-            <LazyGamificationOverviewSection />
+            <LazyPerformancePage />
           </Suspense>
         );
       }
