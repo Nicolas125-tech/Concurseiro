@@ -136,6 +136,9 @@ const LazyStudyFocusSettingsPage = lazy(
 const LazyPerformancePage = lazy(
   () => import('./features/dashboard/PerformancePage'),
 );
+const LazyLearnRuntimeHostPage = lazy(
+  () => import('./features/learning-mode/LearnRuntimeHostPage'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -471,8 +474,6 @@ const mockExamReportRoute = createRoute({
   ),
 });
 
-const learnCatalogMeta = ROUTES_CATALOG.find((r) => r.path === '/estudar/aprender')!;
-
 const learnCatalogRoute = createRoute({
   getParentRoute: () => appLayoutRoute,
   path: '/estudar/aprender',
@@ -481,7 +482,11 @@ const learnCatalogRoute = createRoute({
       ? { topicId: search.topicId.trim() }
       : {}),
   }),
-  component: () => <RoutePlaceholder route={learnCatalogMeta} />,
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyLearnRuntimeHostPage />
+    </Suspense>
+  ),
 });
 
 const reviewRoute = createRoute({

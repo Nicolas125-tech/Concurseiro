@@ -6,6 +6,7 @@ import {
   InMemoryStorageAdapter,
   STORAGE_SCHEMA_VERSION,
   V12_STORE_DEFINITIONS,
+  V13_STORE_DEFINITIONS,
   getPreMigrationSnapshotName,
   readPreMigrationSnapshot,
 } from './index';
@@ -681,6 +682,82 @@ function runStorageContractSuite(
       await storage.softDelete('study_blocks', 'local', 'blk-local-tse', LATER_TIME);
       expect(await storage.getById('study_blocks', 'local', 'blk-local-tse')).toBeNull();
       expect(await storage.list('study_blocks', { accountId: 'local' })).toHaveLength(1);
+    });
+
+    it('isola learning_lesson_cache (&[accountId+cacheKey]) e learning_progress (&[accountId+topicId]) por accountId', async () => {
+      const storage = setup();
+      const l1 = await storage.put('learning_lesson_cache', {
+        ...makeSubject('l-cache-1', 'local'),
+        subjectId: 'subj-adm',
+        topicId: 'top-limpe',
+        kind: 'core',
+        title: 'LIMPE',
+        estimatedMinutes: 4,
+        cacheKey: 'core:adm:limpe',
+        cards: [],
+        exercises: [],
+      });
+      const l1Dup = await storage.put('learning_lesson_cache', {
+        ...makeSubject('l-cache-2', 'local', LATER_TIME),
+        subjectId: 'subj-adm',
+        topicId: 'top-limpe',
+        kind: 'core',
+        title: 'LIMPE atualizado',
+        estimatedMinutes: 4,
+        cacheKey: 'core:adm:limpe',
+        cards: [],
+        exercises: [],
+      });
+      expect(l1Dup.id).toBe(l1.id);
+
+      const lAcc2 = await storage.put('learning_lesson_cache', {
+        ...makeSubject('l-cache-acc2', 'acc-2'),
+        subjectId: 'subj-adm',
+        topicId: 'top-limpe',
+        kind: 'core',
+        title: 'LIMPE conta 2',
+        estimatedMinutes: 4,
+        cacheKey: 'core:adm:limpe',
+        cards: [],
+        exercises: [],
+      });
+      expect(lAcc2.id).not.toBe(l1.id);
+      expect(await storage.list('learning_lesson_cache', { accountId: 'local' })).toHaveLength(1);
+      expect(await storage.list('learning_lesson_cache', { accountId: 'acc-2' })).toHaveLength(1);
+
+      const p1 = await storage.put('learning_progress', {
+        ...makeSubject('l-prog-1', 'local'),
+        topicId: 'top-limpe',
+        subjectId: 'subj-adm',
+        masteryLevel: 'beginner',
+        completedLessonsCount: 1,
+        firstTryAccuracyPercent: 60,
+      });
+      const p1Dup = await storage.put('learning_progress', {
+        ...makeSubject('l-prog-2', 'local', LATER_TIME),
+        topicId: 'top-limpe',
+        subjectId: 'subj-adm',
+        masteryLevel: 'practicing',
+        completedLessonsCount: 2,
+        firstTryAccuracyPercent: 80,
+      });
+      expect(p1Dup.id).toBe(p1.id);
+
+      const pAcc2 = await storage.put('learning_progress', {
+        ...makeSubject('l-prog-acc2', 'acc-2'),
+        topicId: 'top-limpe',
+        subjectId: 'subj-adm',
+        masteryLevel: 'beginner',
+        completedLessonsCount: 1,
+        firstTryAccuracyPercent: 50,
+      });
+      expect(pAcc2.id).not.toBe(p1.id);
+
+      await storage.clearAccountData('local');
+      expect(await storage.list('learning_lesson_cache', { accountId: 'local' })).toHaveLength(0);
+      expect(await storage.list('learning_progress', { accountId: 'local' })).toHaveLength(0);
+      expect(await storage.list('learning_lesson_cache', { accountId: 'acc-2' })).toHaveLength(1);
+      expect(await storage.list('learning_progress', { accountId: 'acc-2' })).toHaveLength(1);
     });
   });
 }
@@ -1524,7 +1601,6 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
       targetVersion: 12,
     });
     const migrations = await v12.getAppliedMigrations();
-    expect(STORAGE_SCHEMA_VERSION).toBe(12);
     expect(V12_STORE_DEFINITIONS.xp_events).toContain('&[accountId+idempotencyKey]');
     expect(V12_STORE_DEFINITIONS.xp_events).toContain('[accountId+source]');
     expect(V12_STORE_DEFINITIONS.xp_events).toContain('[accountId+civilDate]');
@@ -1578,5 +1654,124 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
     await v12.close();
     await v12.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v13 ao evoluir v12 para v13 preservando xp_events e isolando learning_lesson_cache e learning_progress por accountId', async () => {
+    const dbName = `guara_snap_v13_${Date.now()}`;
+    const v12 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 12,
+    });
+    await v12.put('xp_events', {
+      ...makeSubject('xp-v12-keep', 'local'),
+      source: 'quick_log',
+      amount: 25,
+      civilDate: '2027-01-06',
+      idempotencyKey: 'keep-v12-xp-key',
+      points: 25,
+      reason: 'quick_log',
+    });
+    await v12.close();
+
+    const v13 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 13,
+    });
+    const migrations = await v13.getAppliedMigrations();
+    expect(STORAGE_SCHEMA_VERSION).toBe(13);
+    expect(V13_STORE_DEFINITIONS.learning_lesson_cache).toBe(
+      'id, accountId, &[accountId+cacheKey], [accountId+topicId], [accountId+kind], createdAt',
+    );
+    expect(V13_STORE_DEFINITIONS.learning_progress).toBe(
+      'id, accountId, &[accountId+topicId], [accountId+masteryLevel], updatedAt',
+    );
+    expect(V13_STORE_DEFINITIONS.learning_lesson_cache).not.toMatch(/(?<!\+)&cacheKey/);
+    expect(V13_STORE_DEFINITIONS.learning_progress).not.toMatch(/(?<!\+)&topicId/);
+    expect(migrations.some((m) => m.version === 13)).toBe(true);
+    expect(await v13.getById('xp_events', 'local', 'xp-v12-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(13);
+    expect(snapshotName).toBe('guara_pre_migration_v13');
+    const snapshot = await readPreMigrationSnapshot(13, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(12);
+    expect(snapshot?.toVersion).toBe(13);
+    expect(snapshot?.tables.xp_events).toHaveLength(1);
+
+    const lessonLocal = await v13.put('learning_lesson_cache', {
+      ...makeSubject('ll-local-1', 'local'),
+      subjectId: 'subj-adm',
+      topicId: 'top-limpe',
+      kind: 'core',
+      title: 'Lição 1',
+      estimatedMinutes: 4,
+      cacheKey: 'shared-cache-key',
+      cards: [],
+      exercises: [],
+    });
+    const lessonLocalDup = await v13.put('learning_lesson_cache', {
+      ...makeSubject('ll-local-2', 'local', LATER_TIME),
+      subjectId: 'subj-adm',
+      topicId: 'top-limpe',
+      kind: 'core',
+      title: 'Lição 1 atualizada',
+      estimatedMinutes: 4,
+      cacheKey: 'shared-cache-key',
+      cards: [],
+      exercises: [],
+    });
+    expect(lessonLocalDup.id).toBe(lessonLocal.id);
+
+    const lessonAcc2 = await v13.put('learning_lesson_cache', {
+      ...makeSubject('ll-acc2-1', 'acc-2'),
+      subjectId: 'subj-adm',
+      topicId: 'top-limpe',
+      kind: 'core',
+      title: 'Lição conta 2',
+      estimatedMinutes: 4,
+      cacheKey: 'shared-cache-key',
+      cards: [],
+      exercises: [],
+    });
+    expect(lessonAcc2.id).not.toBe(lessonLocal.id);
+    expect(await v13.list('learning_lesson_cache', { accountId: 'local' })).toHaveLength(1);
+    expect(await v13.list('learning_lesson_cache', { accountId: 'acc-2' })).toHaveLength(1);
+
+    const progLocal = await v13.put('learning_progress', {
+      ...makeSubject('lp-local-1', 'local'),
+      topicId: 'top-shared',
+      subjectId: 'subj-adm',
+      masteryLevel: 'beginner',
+      completedLessonsCount: 1,
+      firstTryAccuracyPercent: 60,
+    });
+    const progLocalDup = await v13.put('learning_progress', {
+      ...makeSubject('lp-local-2', 'local', LATER_TIME),
+      topicId: 'top-shared',
+      subjectId: 'subj-adm',
+      masteryLevel: 'practicing',
+      completedLessonsCount: 2,
+      firstTryAccuracyPercent: 80,
+    });
+    expect(progLocalDup.id).toBe(progLocal.id);
+
+    const progAcc2 = await v13.put('learning_progress', {
+      ...makeSubject('lp-acc2-1', 'acc-2'),
+      topicId: 'top-shared',
+      subjectId: 'subj-adm',
+      masteryLevel: 'beginner',
+      completedLessonsCount: 1,
+      firstTryAccuracyPercent: 40,
+    });
+    expect(progAcc2.id).not.toBe(progLocal.id);
+    expect(await v13.list('learning_progress', { accountId: 'local' })).toHaveLength(1);
+    expect(await v13.list('learning_progress', { accountId: 'acc-2' })).toHaveLength(1);
+
+    await v13.close();
+    await v13.deleteDatabase();
   });
 });

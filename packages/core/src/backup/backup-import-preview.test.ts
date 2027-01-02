@@ -141,4 +141,94 @@ describe('backup-import-preview', () => {
       ),
     ).rejects.toThrow(/integridade|checksum/i);
   });
+
+  it('valida learningLessonCache e learningProgress no backup, deduplica por cacheKey/topicId e rejeita origin: real_exam', async () => {
+    const validLesson = {
+      id: 'll-1',
+      accountId: 'local',
+      createdAt: NOW,
+      updatedAt: NOW,
+      deletedAt: null,
+      revision: 1,
+      subjectId: 'subj-adm',
+      topicId: 'top-limpe',
+      kind: 'core' as const,
+      title: 'LIMPE',
+      estimatedMinutes: 4,
+      cacheKey: 'core:subj-adm:top-limpe:v1',
+      cards: [{ id: 'c1', title: 'Base', body: 'Resumo.' }],
+      exercises: [
+        {
+          id: 'e1',
+          origin: 'learning_fixation' as const,
+          format: 'true_false' as const,
+          prompt: 'Publicidade é regra.',
+          options: ['Certo', 'Errado'],
+          correctAnswer: 'Certo',
+          hint: 'Transparência.',
+          explanationDetailed: 'Detalhado',
+          explanationConcise: 'Conciso',
+        },
+      ],
+    };
+    const badLesson = {
+      ...validLesson,
+      id: 'll-bad',
+      cacheKey: 'core:subj-adm:top-limpe:bad',
+      exercises: [
+        {
+          ...validLesson.exercises[0]!,
+          origin: 'real_exam' as unknown as 'learning_fixation',
+        },
+      ],
+    };
+    const prog = {
+      id: 'lp-1',
+      accountId: 'local',
+      createdAt: NOW,
+      updatedAt: NOW,
+      deletedAt: null,
+      revision: 1,
+      topicId: 'top-limpe',
+      subjectId: 'subj-adm',
+      masteryLevel: 'practicing' as const,
+      completedLessonsCount: 1,
+      firstTryAccuracyPercent: 80,
+      lastCompletedAt: NOW,
+    };
+
+    const envelope = await exportBackupEnvelope({
+      exportedAt: NOW,
+      data: {
+        profile: null,
+        examProfiles: [],
+        sessionLogs: [],
+        xpEvents: [],
+        learningLessonCache: [validLesson, badLesson],
+        learningProgress: [prog],
+      },
+    });
+
+    const preview = await computeBackupImportPreview(envelope, {
+      profile: null,
+      examProfiles: [],
+      sessionLogs: [],
+      xpEvents: [],
+      learningLessonCache: [{ ...validLesson, id: 'll-existing' }],
+      learningProgress: [],
+    });
+
+    expect(preview.learningLessonCache).toEqual({
+      newItems: 0,
+      duplicateItems: 1,
+      invalidItems: 1,
+    });
+    expect(preview.learningProgress).toEqual({
+      newItems: 1,
+      duplicateItems: 0,
+      invalidItems: 0,
+    });
+    expect(preview.newRecords.learningLessonCache).toEqual([]);
+    expect(preview.newRecords.learningProgress.map((p) => p.id)).toEqual(['lp-1']);
+  });
 });

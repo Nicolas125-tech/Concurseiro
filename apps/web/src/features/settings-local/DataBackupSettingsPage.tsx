@@ -239,6 +239,57 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
             })),
           }
         : {}),
+      ...(dto.data.learningLessonCache
+        ? {
+            learningLessonCache: dto.data.learningLessonCache.map((lesson) => ({
+              id: lesson.id,
+              accountId: lesson.accountId,
+              createdAt: lesson.createdAt,
+              updatedAt: lesson.updatedAt,
+              ...(lesson.deletedAt !== undefined ? { deletedAt: lesson.deletedAt } : {}),
+              revision: lesson.revision,
+              subjectId: lesson.subjectId,
+              topicId: lesson.topicId,
+              kind: lesson.kind,
+              title: lesson.title,
+              estimatedMinutes: lesson.estimatedMinutes,
+              cacheKey: lesson.cacheKey,
+              cards: lesson.cards,
+              exercises: lesson.exercises.map((ex) => ({
+                id: ex.id,
+                origin: ex.origin,
+                format: ex.format,
+                prompt: ex.prompt,
+                ...(ex.options !== undefined ? { options: ex.options } : {}),
+                ...(ex.chips !== undefined ? { chips: ex.chips } : {}),
+                correctAnswer: ex.correctAnswer,
+                hint: ex.hint,
+                explanationDetailed: ex.explanationDetailed,
+                explanationConcise: ex.explanationConcise,
+              })),
+            })),
+          }
+        : {}),
+      ...(dto.data.learningProgress
+        ? {
+            learningProgress: dto.data.learningProgress.map((prog) => ({
+              id: prog.id,
+              accountId: prog.accountId,
+              createdAt: prog.createdAt,
+              updatedAt: prog.updatedAt,
+              ...(prog.deletedAt !== undefined ? { deletedAt: prog.deletedAt } : {}),
+              revision: prog.revision,
+              topicId: prog.topicId,
+              subjectId: prog.subjectId,
+              masteryLevel: prog.masteryLevel,
+              completedLessonsCount: prog.completedLessonsCount,
+              firstTryAccuracyPercent: prog.firstTryAccuracyPercent,
+              ...(prog.lastCompletedAt !== undefined
+                ? { lastCompletedAt: prog.lastCompletedAt }
+                : {}),
+            })),
+          }
+        : {}),
       ...(dto.data.appearance
         ? { appearance: toCoreAppearance(dto.data.appearance) }
         : {}),
@@ -361,6 +412,10 @@ export function DataBackupSettingsPage({
         ...(existing.questionReports ? { questionReports: existing.questionReports } : {}),
         ...(existing.flashcardDecks ? { flashcardDecks: existing.flashcardDecks } : {}),
         ...(existing.flashcards ? { flashcards: existing.flashcards } : {}),
+        ...(existing.learningLessonCache
+          ? { learningLessonCache: existing.learningLessonCache }
+          : {}),
+        ...(existing.learningProgress ? { learningProgress: existing.learningProgress } : {}),
       });
 
       setPreview(computedPreview);

@@ -52,6 +52,7 @@ import {
   fetchFinalSprintManualEnabled,
   finalSprintQueryKeys,
 } from '../../lib/final-sprint-client';
+import { createDefaultDailyLessonSummaryPort } from '../../lib/learning-mode-port';
 import {
   fetchWeeklyFocusSummary,
   focusTimerQueryKeys,
@@ -166,6 +167,11 @@ export function TodayPage({
     [dueReviewsPort, storage, clock],
   );
 
+  const resolvedDailyLessonPort = useMemo(
+    () => dailyLessonPort ?? createDefaultDailyLessonSummaryPort(storage),
+    [dailyLessonPort, storage],
+  );
+
   const { data: trailData, isLoading: trailLoading } = useQuery({
     queryKey: dailyTrailQueryKeys.state(accountId, activeExamId, civilDate),
     queryFn: () =>
@@ -175,7 +181,7 @@ export function TodayPage({
         accountId,
         examProfileId: activeExamId!,
         dueReviewsPort: resolvedDueReviewsPort,
-        ...(dailyLessonPort ? { dailyLessonPort } : {}),
+        dailyLessonPort: resolvedDailyLessonPort,
       }),
     enabled: Boolean(activeExamId),
   });

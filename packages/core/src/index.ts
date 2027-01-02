@@ -25,4 +25,5 @@ export * from './error-notebook/index';
 export * from './flashcards/index';
 export * from './focus-timer/index';
 export * from './gamification/index';
+export * from './learning-mode/index';
 export * from './dashboard/index';

@@ -183,6 +183,22 @@ export function extractObjectKey(record: EntityRecord): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
+export function extractCacheKey(record: EntityRecord): string | null {
+  if (!('cacheKey' in record)) {
+    return null;
+  }
+  const value = record.cacheKey;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+export function extractTopicId(record: EntityRecord): string | null {
+  if (!('topicId' in record)) {
+    return null;
+  }
+  const value = record.topicId;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
 const PROVIDER_SECRET_FIELD_REGEX =
   /^(api[_-]?key|secret|token|password|senha|authorization|bearer|credential|private[_-]?key)$/i;
 

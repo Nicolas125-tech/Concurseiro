@@ -18,11 +18,13 @@ import {
   type FlashcardDeck,
   type GuaraBackupData,
   type GuaraBackupEnvelope,
+  type MicroLesson,
   type MockExamRun,
   type QuestionAttempt,
   type QuestionReport,
   type QuickLogParsed,
   type StudyBlock,
+  type TopicMasteryState,
   type UserProfileLocal,
   type WipeLocalDataResult,
 } from '@guara/core';
@@ -371,6 +373,20 @@ export async function listFlashcards(
   return storage.list<Flashcard>('flashcards', { accountId });
 }
 
+export async function listLearningLessonCache(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly MicroLesson[]> {
+  return storage.list<MicroLesson>('learning_lesson_cache', { accountId });
+}
+
+export async function listLearningProgress(
+  storage: StoragePort = storageAdapter,
+  accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
+): Promise<readonly TopicMasteryState[]> {
+  return storage.list<TopicMasteryState>('learning_progress', { accountId });
+}
+
 export async function collectBackupSnapshot(
   storage: StoragePort = storageAdapter,
   accountId: string = DEFAULT_LOCAL_ACCOUNT_ID,
@@ -388,6 +404,8 @@ export async function collectBackupSnapshot(
     errorEntries,
     flashcardDecks,
     flashcards,
+    learningLessonCache,
+    learningProgress,
   ] = await Promise.all([
     getUserProfile(storage, accountId),
     listExamProfiles(storage, accountId),
@@ -400,6 +418,8 @@ export async function collectBackupSnapshot(
     listErrorEntries(storage, accountId),
     listFlashcardDecks(storage, accountId),
     listFlashcards(storage, accountId),
+    listLearningLessonCache(storage, accountId),
+    listLearningProgress(storage, accountId),
   ]);
 
   return {
@@ -414,6 +434,8 @@ export async function collectBackupSnapshot(
     ...(errorEntries.length > 0 ? { errorEntries } : {}),
     ...(flashcardDecks.length > 0 ? { flashcardDecks } : {}),
     ...(flashcards.length > 0 ? { flashcards } : {}),
+    ...(learningLessonCache.length > 0 ? { learningLessonCache } : {}),
+    ...(learningProgress.length > 0 ? { learningProgress } : {}),
     ...(appearance ? { appearance } : {}),
   };
 }
@@ -522,6 +544,22 @@ export async function applyBackupImport(
       accountId,
     }));
     await storage.putMany('flashcards', scopedCards);
+  }
+
+  if (preview.newRecords.learningLessonCache.length > 0) {
+    const scopedLessons = preview.newRecords.learningLessonCache.map((lesson) => ({
+      ...lesson,
+      accountId,
+    }));
+    await storage.putMany('learning_lesson_cache', scopedLessons);
+  }
+
+  if (preview.newRecords.learningProgress.length > 0) {
+    const scopedProgress = preview.newRecords.learningProgress.map((progress) => ({
+      ...progress,
+      accountId,
+    }));
+    await storage.putMany('learning_progress', scopedProgress);
   }
 
   if (preview.envelope.data.appearance && applyAppearanceFn) {

@@ -16,6 +16,7 @@ import { MockExamRunSchema } from './mock-exam.schema';
 import { ErrorEntrySchema } from './error-notebook.schema';
 import { FlashcardDeckSchema, FlashcardSchema } from './flashcards.schema';
 import { GamificationCivilDateSchema, XpSourceSchema } from './gamification.schema';
+import { MicroLessonSchema, TopicMasteryStateSchema } from './learning-mode.schema';
 
 export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
 
@@ -171,6 +172,8 @@ export const GuaraBackupDataSchema = z
     errorEntries: z.array(ErrorEntrySchema).optional(),
     flashcardDecks: z.array(FlashcardDeckSchema).optional(),
     flashcards: z.array(FlashcardSchema).optional(),
+    learningLessonCache: z.array(MicroLessonSchema).optional(),
+    learningProgress: z.array(TopicMasteryStateSchema).optional(),
     appearance: BackupAppearanceSchema.optional(),
   })
   .strict();
