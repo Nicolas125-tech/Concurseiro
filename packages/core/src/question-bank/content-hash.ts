@@ -5,6 +5,8 @@ export interface QuestionHashInput {
   readonly board: string;
   readonly year: number;
   readonly agency: string;
+  readonly boardKey?: string;
+  readonly agencyKey?: string;
 }
 
 export function normalizeForHash(raw: string): string {
@@ -17,11 +19,17 @@ export function normalizeForHash(raw: string): string {
 }
 
 export function buildQuestionHashInput(input: QuestionHashInput): string {
+  const boardToken =
+    input.boardKey !== undefined ? normalizeForHash(input.boardKey) : normalizeForHash(input.board);
+  const agencyToken =
+    input.agencyKey !== undefined
+      ? normalizeForHash(input.agencyKey)
+      : normalizeForHash(input.agency);
   return [
     normalizeForHash(input.statement),
-    normalizeForHash(input.board),
+    boardToken,
     String(input.year),
-    normalizeForHash(input.agency),
+    agencyToken,
   ].join('|');
 }
 

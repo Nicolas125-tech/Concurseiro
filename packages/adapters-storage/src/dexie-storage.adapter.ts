@@ -1,4 +1,5 @@
 import Dexie, { type DexieOptions, type Table } from 'dexie';
+import { resolveTaxonomyKeys } from '@guara/core';
 import type {
   AccountId,
   ClockPort,
@@ -14,6 +15,7 @@ import type {
 import {
   assertNoSecretsInProviderConfig,
   createMigrationRecord,
+  extractAliasKey,
   extractCacheKey,
   extractCanonicalKey,
   extractContentHash,
@@ -21,6 +23,7 @@ import {
   extractObjectKey,
   extractSettingKey,
   extractTaskKey,
+  extractTaxonomyDimension,
   extractTopicId,
   writePreMigrationSnapshot,
   type IndexedDbGlobals,
@@ -116,6 +119,47 @@ function compareByUpdatedAt(a: EntityRecord, b: EntityRecord): number {
   return byTime !== 0 ? byTime : a.id.localeCompare(b.id);
 }
 
+function backfillQuestionTaxonomyKeys(row: Record<string, unknown>): void {
+  const rawBoard = typeof row.board === 'string' ? row.board : '';
+  const rawAgency = typeof row.agency === 'string' ? row.agency : '';
+  const rawRole = typeof row.role === 'string' ? row.role : '';
+  const rawYear = typeof row.year === 'number' && Number.isInteger(row.year) ? row.year : 2025;
+  if (!rawBoard.trim() && !rawAgency.trim() && !rawRole.trim()) {
+    return;
+  }
+  const rawSubject = typeof row.subject === 'string' ? row.subject : undefined;
+  const rawTopic = typeof row.topic === 'string' ? row.topic : undefined;
+  const taxonomy = resolveTaxonomyKeys({
+    board: rawBoard,
+    agency: rawAgency,
+    role: rawRole,
+    year: rawYear,
+    ...(rawSubject ? { subject: rawSubject } : {}),
+    ...(rawTopic ? { topic: rawTopic } : {}),
+  });
+  if (typeof row.boardKey !== 'string' || !row.boardKey.trim()) {
+    if (taxonomy.boardKey) {
+      row.boardKey = taxonomy.boardKey;
+    }
+  }
+  if (typeof row.agencyKey !== 'string' || !row.agencyKey.trim()) {
+    if (taxonomy.agencyKey) {
+      row.agencyKey = taxonomy.agencyKey;
+    }
+  }
+  if (typeof row.roleKey !== 'string' || !row.roleKey.trim()) {
+    if (taxonomy.roleKey) {
+      row.roleKey = taxonomy.roleKey;
+    }
+  }
+  if ((typeof row.subjectKey !== 'string' || !row.subjectKey.trim()) && taxonomy.subjectKey) {
+    row.subjectKey = taxonomy.subjectKey;
+  }
+  if ((typeof row.topicKey !== 'string' || !row.topicKey.trim()) && taxonomy.topicKey) {
+    row.topicKey = taxonomy.topicKey;
+  }
+}
+
 function createGuaraDexieDatabase(
   dbName: string,
   targetVersion: number,
@@ -123,7 +167,17 @@ function createGuaraDexieDatabase(
 ): Dexie {
   const db = new Dexie(dbName, options);
   for (let version = 1; version <= targetVersion; version += 1) {
-    db.version(version).stores({ ...getStoreDefinitionsForVersion(version) });
+    const versionDef = db.version(version).stores({ ...getStoreDefinitionsForVersion(version) });
+    if (version === 14) {
+      versionDef.upgrade((tx) => {
+        return tx
+          .table<Record<string, unknown>, EntityId>('questions')
+          .toCollection()
+          .modify((row) => {
+            backfillQuestionTaxonomyKeys(row);
+          });
+      });
+    }
   }
   return db;
 }
@@ -397,6 +451,22 @@ export class DexieIndexedDbAdapter implements StoragePort {
           .first();
         if (existingByTopic) {
           const merged = { ...record, id: existingByTopic.id };
+          await table.put(merged);
+          return { ...merged } as T;
+        }
+      }
+    }
+
+    if (name === 'taxonomy_aliases') {
+      const dimension = extractTaxonomyDimension(record);
+      const aliasKey = extractAliasKey(record);
+      if (dimension && aliasKey && table.schema.idxByName['[accountId+dimension+aliasKey]']) {
+        const existingByAlias = await table
+          .where('[accountId+dimension+aliasKey]')
+          .equals([record.accountId, dimension, aliasKey])
+          .first();
+        if (existingByAlias) {
+          const merged = { ...record, id: existingByAlias.id };
           await table.put(merged);
           return { ...merged } as T;
         }

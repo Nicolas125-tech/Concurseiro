@@ -88,11 +88,16 @@ export interface Question extends EntityRecord {
   readonly officialAnswer?: string;
   readonly answerStatus: QuestionAnswerStatus;
   readonly board: string;
+  readonly boardKey?: string;
   readonly year: number;
   readonly agency: string;
+  readonly agencyKey?: string;
   readonly role: string;
+  readonly roleKey?: string;
   readonly subjectId?: EntityId;
+  readonly subjectKey?: string;
   readonly topicId?: EntityId;
+  readonly topicKey?: string;
   readonly assetIds: readonly EntityId[];
   readonly contentHash: string;
   readonly canonicalKey?: string;

@@ -22,6 +22,10 @@ import {
   type TopicMasteryState,
 } from '../learning-mode/learning-mode.types';
 import {
+  isValidTaxonomyAliasRecord,
+  type TaxonomyAlias,
+} from '../question-bank/taxonomy.types';
+import {
   isValidMockExamFormat,
   isValidMockExamMode,
   isValidMockExamStatus,
@@ -59,6 +63,7 @@ const ALLOWED_DATA_KEYS = new Set([
   'flashcards',
   'learningLessonCache',
   'learningProgress',
+  'taxonomy_aliases',
   'appearance',
 ]);
 
@@ -76,6 +81,7 @@ export interface ExistingLocalSnapshot {
   readonly flashcards?: readonly Flashcard[];
   readonly learningLessonCache?: readonly MicroLesson[];
   readonly learningProgress?: readonly TopicMasteryState[];
+  readonly taxonomy_aliases?: readonly TaxonomyAlias[];
 }
 
 export interface BackupImportCollectionDiff {
@@ -104,6 +110,7 @@ export interface BackupImportPreview {
   readonly flashcards: BackupImportCollectionDiff;
   readonly learningLessonCache: BackupImportCollectionDiff;
   readonly learningProgress: BackupImportCollectionDiff;
+  readonly taxonomy_aliases: BackupImportCollectionDiff;
   readonly totals: BackupImportCollectionDiff;
   readonly newRecords: {
     readonly examProfiles: readonly ExamProfileRecord[];
@@ -118,6 +125,7 @@ export interface BackupImportPreview {
     readonly flashcards: readonly Flashcard[];
     readonly learningLessonCache: readonly MicroLesson[];
     readonly learningProgress: readonly TopicMasteryState[];
+    readonly taxonomy_aliases: readonly TaxonomyAlias[];
   };
 }
 
@@ -339,6 +347,14 @@ export async function computeBackupImportPreview(
     (item) => isValidTopicMasteryState(item),
   );
 
+  const taxonomyAliasesResult = diffByKeys(
+    envelope.data.taxonomy_aliases ?? [],
+    new Set((existing.taxonomy_aliases ?? []).map((item) => item.id)),
+    new Set((existing.taxonomy_aliases ?? []).map((item) => `${item.dimension}:${item.aliasKey}`)),
+    (item) => `${item.dimension}:${item.aliasKey}`,
+    (item) => isValidTaxonomyAliasRecord(item),
+  );
+
   const profileAction: 'create' | 'update' | 'skip' = envelope.data.profile
     ? existing.profile
       ? 'update'
@@ -363,6 +379,7 @@ export async function computeBackupImportPreview(
     flashcards: flashcardsResult.diff,
     learningLessonCache: learningLessonCacheResult.diff,
     learningProgress: learningProgressResult.diff,
+    taxonomy_aliases: taxonomyAliasesResult.diff,
     totals: {
       newItems:
         examResult.diff.newItems +
@@ -376,7 +393,8 @@ export async function computeBackupImportPreview(
         flashcardDecksResult.diff.newItems +
         flashcardsResult.diff.newItems +
         learningLessonCacheResult.diff.newItems +
-        learningProgressResult.diff.newItems,
+        learningProgressResult.diff.newItems +
+        taxonomyAliasesResult.diff.newItems,
       duplicateItems:
         examResult.diff.duplicateItems +
         sessionResult.diff.duplicateItems +
@@ -389,7 +407,8 @@ export async function computeBackupImportPreview(
         flashcardDecksResult.diff.duplicateItems +
         flashcardsResult.diff.duplicateItems +
         learningLessonCacheResult.diff.duplicateItems +
-        learningProgressResult.diff.duplicateItems,
+        learningProgressResult.diff.duplicateItems +
+        taxonomyAliasesResult.diff.duplicateItems,
       invalidItems:
         examResult.diff.invalidItems +
         sessionResult.diff.invalidItems +
@@ -402,7 +421,8 @@ export async function computeBackupImportPreview(
         flashcardDecksResult.diff.invalidItems +
         flashcardsResult.diff.invalidItems +
         learningLessonCacheResult.diff.invalidItems +
-        learningProgressResult.diff.invalidItems,
+        learningProgressResult.diff.invalidItems +
+        taxonomyAliasesResult.diff.invalidItems,
     },
     newRecords: {
       examProfiles: examResult.fresh,
@@ -417,6 +437,7 @@ export async function computeBackupImportPreview(
       flashcards: flashcardsResult.fresh,
       learningLessonCache: learningLessonCacheResult.fresh,
       learningProgress: learningProgressResult.fresh,
+      taxonomy_aliases: taxonomyAliasesResult.fresh,
     },
   };
 }
