@@ -1,4 +1,5 @@
 import type { DayClosingSummary } from '@guara/core';
+import type { ClockPort, StoragePort } from '@guara/core/ports';
 import {
   Button,
   Dialog,
@@ -9,12 +10,16 @@ import {
   DialogTitle,
   GuaraMascot,
 } from '@guara/design-system';
+import { GamificationSummaryStrip } from '../gamification/GamificationSummaryStrip';
 
 export interface DayClosingViewProps {
   readonly open: boolean;
   readonly loading?: boolean;
   readonly summary: DayClosingSummary | null;
   readonly onOpenChange: (open: boolean) => void;
+  readonly storage?: StoragePort;
+  readonly clock?: ClockPort;
+  readonly accountId?: string;
 }
 
 function safeInt(value: number | undefined): number {
@@ -28,6 +33,9 @@ export function DayClosingView({
   loading = false,
   summary,
   onOpenChange,
+  storage,
+  clock,
+  accountId,
 }: DayClosingViewProps) {
   const totalMinutes = safeInt(summary?.totalMinutes);
   const totalQuestions = safeInt(summary?.totalQuestions);
@@ -89,6 +97,15 @@ export function DayClosingView({
             </div>
           </dl>
         )}
+
+        {open ? (
+          <GamificationSummaryStrip
+            variant="compact"
+            {...(storage ? { storage } : {})}
+            {...(clock ? { clock } : {})}
+            {...(accountId ? { accountId } : {})}
+          />
+        ) : null}
 
         <DialogFooter className="sm:justify-center">
           <Button

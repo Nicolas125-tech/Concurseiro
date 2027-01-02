@@ -13,6 +13,7 @@ import {
 } from '@guara/core';
 import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
 import { validateDailyTrailState } from '@guara/shared-schemas';
+import { emitGamificationXp } from './gamification-xp-emitter';
 import { DEFAULT_LOCAL_ACCOUNT_ID, storageAdapter } from './storage-client';
 
 export const SYSTEM_DAILY_TRAIL_CLOCK: ClockPort = {
@@ -122,11 +123,23 @@ export async function completeTodayStudyBlock(params: {
   readonly examProfileId: string;
   readonly blockId: string;
 }): Promise<void> {
+  const storage = params.storage ?? storageAdapter;
+  const clock = params.clock ?? SYSTEM_DAILY_TRAIL_CLOCK;
+  const accountId = params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID;
   await completeStudyBlockUseCase({
-    storage: params.storage ?? storageAdapter,
-    clock: params.clock ?? SYSTEM_DAILY_TRAIL_CLOCK,
-    accountId: params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID,
+    storage,
+    clock,
+    accountId,
     examProfileId: params.examProfileId,
     blockId: params.blockId,
+  });
+  await emitGamificationXp({
+    storage,
+    clock,
+    idGenerator: CRYPTO_DAILY_TRAIL_ID_GEN,
+    accountId,
+    xpInput: { source: 'study_block_completed' },
+    idempotencyKey: `xp:study-block:${params.blockId}`,
+    referenceId: params.blockId,
   });
 }

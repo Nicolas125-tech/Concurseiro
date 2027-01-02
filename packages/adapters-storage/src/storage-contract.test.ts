@@ -5,6 +5,7 @@ import {
   DexieIndexedDbAdapter,
   InMemoryStorageAdapter,
   STORAGE_SCHEMA_VERSION,
+  V12_STORE_DEFINITIONS,
   getPreMigrationSnapshotName,
   readPreMigrationSnapshot,
 } from './index';
@@ -1487,5 +1488,95 @@ describe('DexieIndexedDbAdapter persistence e snapshot pré-migration', () => {
 
     await v11.close();
     await v11.deleteDatabase();
+  });
+
+  it('gera snapshot guara_pre_migration_v12 ao evoluir v11 para v12 preservando session_logs e indexando xp_events', async () => {
+    const dbName = `guara_snap_v12_${Date.now()}`;
+    const v11 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 11,
+    });
+    await v11.put('session_logs', {
+      ...makeSubject('sess-v11-keep', 'local'),
+      startedAt: '2027-01-06T10:00:00.000Z',
+      idempotencyKey: 'keep-v11-sess-key',
+      totalQuestions: 0,
+      correctQuestions: 0,
+      subjectQuery: 'Foco Pomodoro',
+      mode: 'pomodoro',
+      durationSeconds: 1500,
+      durationMinutes: 25,
+    });
+    await v11.put('xp_events', {
+      ...makeSubject('xp-v11-keep', 'local'),
+      idempotencyKey: 'keep-v11-xp-key',
+      points: 20,
+      reason: 'quick-log',
+    });
+    await v11.close();
+
+    const v12 = new DexieIndexedDbAdapter({
+      dbName,
+      indexedDB,
+      IDBKeyRange,
+      targetVersion: 12,
+    });
+    const migrations = await v12.getAppliedMigrations();
+    expect(STORAGE_SCHEMA_VERSION).toBe(12);
+    expect(V12_STORE_DEFINITIONS.xp_events).toContain('&[accountId+idempotencyKey]');
+    expect(V12_STORE_DEFINITIONS.xp_events).toContain('[accountId+source]');
+    expect(V12_STORE_DEFINITIONS.xp_events).toContain('[accountId+civilDate]');
+    expect(V12_STORE_DEFINITIONS.xp_events).toContain('createdAt');
+    expect(V12_STORE_DEFINITIONS.xp_events).not.toMatch(/(?<!\+)&idempotencyKey/);
+    expect(migrations.some((m) => m.version === 12)).toBe(true);
+    expect(await v12.getById('session_logs', 'local', 'sess-v11-keep')).not.toBeNull();
+    expect(await v12.getById('xp_events', 'local', 'xp-v11-keep')).not.toBeNull();
+
+    const snapshotName = getPreMigrationSnapshotName(12);
+    expect(snapshotName).toBe('guara_pre_migration_v12');
+    const snapshot = await readPreMigrationSnapshot(12, { indexedDB, IDBKeyRange });
+    expect(snapshot).not.toBeNull();
+    expect(snapshot?.fromVersion).toBe(11);
+    expect(snapshot?.toVersion).toBe(12);
+    expect(snapshot?.tables.session_logs).toHaveLength(1);
+    expect(snapshot?.tables.xp_events).toHaveLength(1);
+
+    const xpLocal = await v12.put('xp_events', {
+      ...makeSubject('xp-local-1', 'local'),
+      source: 'quick_log',
+      amount: 35,
+      civilDate: '2027-01-06',
+      idempotencyKey: 'shared-xp-key',
+      points: 35,
+      reason: 'quick_log',
+    });
+    const xpLocalDup = await v12.put('xp_events', {
+      ...makeSubject('xp-local-dup', 'local'),
+      source: 'quick_log',
+      amount: 35,
+      civilDate: '2027-01-06',
+      idempotencyKey: 'shared-xp-key',
+      points: 35,
+      reason: 'quick_log',
+    });
+    expect(xpLocalDup.id).toBe(xpLocal.id);
+
+    const xpAcc2 = await v12.put('xp_events', {
+      ...makeSubject('xp-acc2-1', 'acc-2'),
+      source: 'quick_log',
+      amount: 35,
+      civilDate: '2027-01-06',
+      idempotencyKey: 'shared-xp-key',
+      points: 35,
+      reason: 'quick_log',
+    });
+    expect(xpAcc2.id).not.toBe(xpLocal.id);
+    expect(await v12.list('xp_events', { accountId: 'local' })).toHaveLength(2);
+    expect(await v12.list('xp_events', { accountId: 'acc-2' })).toHaveLength(1);
+
+    await v12.close();
+    await v12.deleteDatabase();
   });
 });

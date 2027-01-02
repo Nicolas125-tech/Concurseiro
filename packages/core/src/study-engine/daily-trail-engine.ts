@@ -154,12 +154,23 @@ export function buildDayClosingSummary(input: BuildDayClosingSummaryInput): DayC
     if (xp.deletedAt || xp.accountId !== accountId) {
       continue;
     }
-    const xpDate = typeof xp.createdAt === 'string' ? xp.createdAt.slice(0, 10) : '';
+    const xpDate =
+      typeof xp.civilDate === 'string' && isValidCivilDate(xp.civilDate)
+        ? xp.civilDate
+        : typeof xp.createdAt === 'string'
+          ? xp.createdAt.slice(0, 10)
+          : '';
     if (xpDate !== civilDate) {
       continue;
     }
-    if (typeof xp.points === 'number' && Number.isFinite(xp.points) && xp.points > 0) {
-      earnedXp += xp.points;
+    const xpValue =
+      typeof xp.amount === 'number' && Number.isFinite(xp.amount) && xp.amount > 0
+        ? xp.amount
+        : typeof xp.points === 'number' && Number.isFinite(xp.points) && xp.points > 0
+          ? xp.points
+          : 0;
+    if (xpValue > 0) {
+      earnedXp += xpValue;
     }
   }
 

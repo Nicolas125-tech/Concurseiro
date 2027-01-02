@@ -34,6 +34,7 @@ import {
   type UpdateDeckPatch,
 } from '@guara/core';
 import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
+import { emitGamificationXp } from './gamification-xp-emitter';
 import { DEFAULT_LOCAL_ACCOUNT_ID, getAppSetting, storageAdapter } from './storage-client';
 
 export const SYSTEM_FLASHCARDS_CLOCK: ClockPort = {
@@ -260,14 +261,29 @@ export async function reviewFlashcard(params: {
   readonly rating: Sm2Rating;
   readonly todayCivilDate?: string;
 }): Promise<CardMutationResult> {
-  return reviewFlashcardUseCase({
-    storage: params.storage ?? storageAdapter,
-    clock: params.clock ?? SYSTEM_FLASHCARDS_CLOCK,
-    accountId: params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID,
+  const storage = params.storage ?? storageAdapter;
+  const clock = params.clock ?? SYSTEM_FLASHCARDS_CLOCK;
+  const accountId = params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID;
+  const result = await reviewFlashcardUseCase({
+    storage,
+    clock,
+    accountId,
     id: params.id,
     rating: params.rating,
     ...(params.todayCivilDate ? { todayCivilDate: params.todayCivilDate } : {}),
   });
+  if (result.ok) {
+    await emitGamificationXp({
+      storage,
+      clock,
+      idGenerator: CRYPTO_FLASHCARDS_ID_GEN,
+      accountId,
+      xpInput: { source: 'flashcard_reviewed' },
+      idempotencyKey: `xp:flashcard-review:${result.card.id}:${result.card.revision}`,
+      referenceId: result.card.id,
+    });
+  }
+  return result;
 }
 
 /**
@@ -363,6 +379,15 @@ export function createDefaultDueFlashcardsQueuePort(
       if (!result.ok) {
         throw new Error(result.error);
       }
+      await emitGamificationXp({
+        storage,
+        clock,
+        idGenerator: CRYPTO_FLASHCARDS_ID_GEN,
+        accountId,
+        xpInput: { source: 'flashcard_reviewed' },
+        idempotencyKey: `xp:flashcard-review:${result.card.id}:${result.card.revision}`,
+        referenceId: result.card.id,
+      });
     },
   };
 }

@@ -35,6 +35,7 @@ import {
 } from '@guara/core';
 import type { ClockPort, EntityRecord, IdGeneratorPort, StoragePort } from '@guara/core/ports';
 import { validateErrorEntryRecord } from '@guara/shared-schemas';
+import { emitGamificationXp } from './gamification-xp-emitter';
 import {
   DEFAULT_LOCAL_ACCOUNT_ID,
   getAppSetting,
@@ -174,13 +175,34 @@ export async function reviewErrorEntry(params: {
   readonly id: string;
   readonly hit: boolean;
 }): Promise<ReviewErrorEntryResult> {
-  return reviewErrorEntryUseCase({
-    storage: params.storage ?? storageAdapter,
-    clock: params.clock ?? SYSTEM_ERROR_NOTEBOOK_CLOCK,
-    accountId: params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID,
+  const storage = params.storage ?? storageAdapter;
+  const clock = params.clock ?? SYSTEM_ERROR_NOTEBOOK_CLOCK;
+  const accountId = params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID;
+  const previous = await storage.getById<ErrorEntry>('error_entries', accountId, params.id);
+  const result = await reviewErrorEntryUseCase({
+    storage,
+    clock,
+    accountId,
     id: params.id,
     hit: params.hit,
   });
+  if (
+    result.ok &&
+    previous &&
+    previous.status !== 'graduated' &&
+    result.entry.revision > previous.revision
+  ) {
+    await emitGamificationXp({
+      storage,
+      clock,
+      idGenerator: CRYPTO_ERROR_NOTEBOOK_ID_GEN,
+      accountId,
+      xpInput: { source: 'error_reviewed', graduated: result.graduatedNow },
+      idempotencyKey: `xp:error-review:${result.entry.id}:${result.entry.revision}`,
+      referenceId: result.entry.id,
+    });
+  }
+  return result;
 }
 
 export async function convertErrorToFlashcard(params: {

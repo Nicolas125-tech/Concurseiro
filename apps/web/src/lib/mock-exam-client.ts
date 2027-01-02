@@ -19,6 +19,7 @@ import {
   type UpdateMockExamResult,
 } from '@guara/core';
 import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
+import { emitGamificationXp } from './gamification-xp-emitter';
 import {
   DEFAULT_LOCAL_ACCOUNT_ID,
   getAppSetting,
@@ -168,15 +169,35 @@ export async function finishMockExam(params: {
   readonly cutoffScore?: number | null | undefined;
   readonly abandon?: boolean;
 }): Promise<FinishMockExamResult> {
-  return finishMockExamUseCase({
-    storage: params.storage ?? storageAdapter,
-    clock: params.clock ?? SYSTEM_MOCK_EXAM_CLOCK,
-    idGenerator: params.idGenerator ?? CRYPTO_MOCK_EXAM_ID_GEN,
+  const storage = params.storage ?? storageAdapter;
+  const clock = params.clock ?? SYSTEM_MOCK_EXAM_CLOCK;
+  const idGenerator = params.idGenerator ?? CRYPTO_MOCK_EXAM_ID_GEN;
+  const result = await finishMockExamUseCase({
+    storage,
+    clock,
+    idGenerator,
     accountId: params.accountId,
     runId: params.runId,
     cutoffScore: params.cutoffScore,
     ...(params.abandon !== undefined ? { abandon: params.abandon } : {}),
   });
+  if (
+    result.ok &&
+    !params.abandon &&
+    !result.alreadyCompleted &&
+    result.run.status === 'completed'
+  ) {
+    await emitGamificationXp({
+      storage,
+      clock,
+      idGenerator,
+      accountId: params.accountId,
+      xpInput: { source: 'mock_exam_completed' },
+      idempotencyKey: `xp:mock-exam:${result.run.idempotencyKey}`,
+      referenceId: result.run.id,
+    });
+  }
+  return result;
 }
 
 /**

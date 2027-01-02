@@ -21,6 +21,7 @@ import {
 import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
 import { CountdownTimerStateSchema } from '@guara/shared-schemas';
 import { createWebAiRouter } from './ai-client';
+import { emitGamificationXp } from './gamification-xp-emitter';
 import {
   DEFAULT_LOCAL_ACCOUNT_ID,
   getAppSetting,
@@ -200,10 +201,13 @@ export async function submitQuestionAttempt(params: {
   readonly struckOptions: readonly string[];
   readonly elapsedMs: number;
 }): Promise<QuestionAttempt> {
-  return recordAttemptUseCase({
-    storage: params.storage ?? storageAdapter,
-    clock: params.clock ?? SYSTEM_QUESTION_SESSION_CLOCK,
-    idGenerator: params.idGenerator ?? CRYPTO_QUESTION_SESSION_ID_GEN,
+  const storage = params.storage ?? storageAdapter;
+  const clock = params.clock ?? SYSTEM_QUESTION_SESSION_CLOCK;
+  const idGenerator = params.idGenerator ?? CRYPTO_QUESTION_SESSION_ID_GEN;
+  const attempt = await recordAttemptUseCase({
+    storage,
+    clock,
+    idGenerator,
     accountId: params.accountId,
     sessionId: params.sessionId,
     examProfileId: params.examProfileId,
@@ -212,6 +216,16 @@ export async function submitQuestionAttempt(params: {
     struckOptions: params.struckOptions,
     elapsedMs: params.elapsedMs,
   });
+  await emitGamificationXp({
+    storage,
+    clock,
+    idGenerator,
+    accountId: params.accountId,
+    xpInput: { source: 'question_answered', isCorrect: attempt.isCorrect === true },
+    idempotencyKey: `xp:question:${attempt.idempotencyKey}`,
+    referenceId: attempt.id,
+  });
+  return attempt;
 }
 
 export async function finalizeQuestionSessionLog(params: {

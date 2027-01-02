@@ -122,6 +122,10 @@ function toCoreEnvelope(dto: BackupEnvelopeDto): GuaraBackupEnvelope {
         idempotencyKey: item.idempotencyKey,
         points: item.points,
         reason: item.reason,
+        ...(item.source !== undefined ? { source: item.source } : {}),
+        ...(item.amount !== undefined ? { amount: item.amount } : {}),
+        ...(item.civilDate !== undefined ? { civilDate: item.civilDate } : {}),
+        ...(item.referenceId !== undefined ? { referenceId: item.referenceId } : {}),
       })),
       ...(dto.data.studyBlocks
         ? {

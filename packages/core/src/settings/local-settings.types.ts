@@ -56,6 +56,18 @@ export interface BackupXpEventRecord extends EntityRecord {
   readonly idempotencyKey: string;
   readonly points: number;
   readonly reason: string;
+  readonly source?:
+    | 'study_block_completed'
+    | 'question_answered'
+    | 'quick_log'
+    | 'error_reviewed'
+    | 'flashcard_reviewed'
+    | 'mock_exam_completed'
+    | 'micro_lesson_completed'
+    | 'mission_bonus';
+  readonly amount?: number;
+  readonly civilDate?: string;
+  readonly referenceId?: EntityId;
 }
 
 export interface GuaraBackupData {

@@ -351,3 +351,54 @@
   color: var(--accent-soft-fg);
   border: var(--border-thin) solid var(--accent);
 }
+
+.guara-gamification-bar-fill {
+  width: 100%;
+  transform-origin: left center;
+  transition-property: transform;
+  transition-duration: var(--duration-base);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-progress-fill-complete {
+  background-color: var(--success);
+}
+
+.guara-streak-cell {
+  border: var(--border-thin) solid transparent;
+}
+
+.guara-streak-dot {
+  display: inline-block;
+  width: var(--space-2-5);
+  height: var(--space-2-5);
+  border-radius: var(--radius-xs);
+  border: var(--border-thin) solid transparent;
+}
+
+.guara-streak-active {
+  background-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.guara-streak-shielded {
+  background-color: var(--warning-bg);
+  border-color: var(--warning);
+  color: var(--warning);
+}
+
+.guara-streak-missed {
+  background-color: var(--surface-2);
+  border-color: var(--border);
+  color: var(--muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guara-gamification-bar-fill {
+    transition-duration: var(--duration-instant);
+  }
+}
+
+[data-reduced-motion='true'] .guara-gamification-bar-fill {
+  transition-duration: var(--duration-instant);
+}
