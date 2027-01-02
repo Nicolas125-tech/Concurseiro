@@ -491,6 +491,7 @@ export function TopicDetailPage({
             <div className="flex flex-wrap items-center gap-2">
               <Link
                 to="/estudar/aprender"
+                search={{ topicId: detail.topic.id }}
                 className={cn(buttonVariants({ variant: 'secondary', size: 'sm' }))}
               >
                 <BookOpen data-icon="inline-start" className="size-4" aria-hidden="true" />

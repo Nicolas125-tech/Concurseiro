@@ -422,3 +422,73 @@
 .guara-hours-bar-work {
   background-color: var(--warning);
 }
+
+.guara-learn-feedback {
+  opacity: 1;
+  transform: translateY(0);
+  transition-property: transform, opacity;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-out-expo);
+}
+
+@starting-style {
+  .guara-learn-feedback {
+    opacity: 0;
+    transform: translateY(var(--space-1-5));
+  }
+}
+
+.guara-chip-btn {
+  background-color: var(--surface);
+  color: var(--text);
+  border: var(--border-thin) solid var(--border-edge);
+  border-radius: var(--radius-full);
+  transition-property: transform, background-color, border-color, color;
+  transition-duration: var(--duration-fast);
+  transition-timing-function: var(--ease-snap);
+}
+
+.guara-chip-btn[aria-pressed='true'] {
+  background-color: var(--accent-soft);
+  color: var(--accent-soft-fg);
+  border-color: var(--accent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .guara-chip-btn:hover:not(:disabled)[aria-pressed='false'] {
+    background-color: var(--surface-2);
+  }
+}
+
+.guara-blank-slot {
+  border-bottom: var(--border-std) dashed var(--border-edge);
+  min-width: var(--space-10);
+}
+
+.guara-blank-slot[data-filled='true'] {
+  border-bottom-color: var(--accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .guara-learn-feedback {
+    transform: none;
+    transition-property: opacity;
+    transition-duration: var(--duration-instant);
+  }
+
+  .guara-chip-btn {
+    transition-property: background-color, border-color, color;
+    transition-duration: var(--duration-instant);
+  }
+}
+
+[data-reduced-motion='true'] .guara-learn-feedback {
+  transform: none;
+  transition-property: opacity;
+  transition-duration: var(--duration-instant);
+}
+
+[data-reduced-motion='true'] .guara-chip-btn {
+  transition-property: background-color, border-color, color;
+  transition-duration: var(--duration-instant);
+}

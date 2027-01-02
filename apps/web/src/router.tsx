@@ -136,8 +136,11 @@ const LazyStudyFocusSettingsPage = lazy(
 const LazyPerformancePage = lazy(
   () => import('./features/dashboard/PerformancePage'),
 );
-const LazyLearnRuntimeHostPage = lazy(
-  () => import('./features/learning-mode/LearnRuntimeHostPage'),
+const LazyLearnCatalogPage = lazy(
+  () => import('./features/learning-mode/LearnCatalogPage'),
+);
+const LazyLearnZenPlayerPage = lazy(
+  () => import('./features/learning-mode/LearnZenPlayerPage'),
 );
 
 function RouteLoadingFallback() {
@@ -314,6 +317,7 @@ const appContentRoutes = ROUTES_CATALOG.filter(
   (route) =>
     route.path !== '/acesso' &&
     route.path !== '/estudar/aprender' &&
+    route.path !== '/estudar/aprender/$licaoId' &&
     route.path !== '/estudar/simulado/prova' &&
     route.path !== '/estudar/simulado/boletim' &&
     route.path !== '/revisar' &&
@@ -484,7 +488,17 @@ const learnCatalogRoute = createRoute({
   }),
   component: () => (
     <Suspense fallback={<RouteLoadingFallback />}>
-      <LazyLearnRuntimeHostPage />
+      <LazyLearnCatalogPage />
+    </Suspense>
+  ),
+});
+
+const learnZenPlayerRoute = createRoute({
+  getParentRoute: () => appLayoutRoute,
+  path: '/estudar/aprender/$licaoId',
+  component: () => (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      <LazyLearnZenPlayerPage />
     </Suspense>
   ),
 });
@@ -614,6 +628,7 @@ const routeTree = rootRoute.addChildren([
   appLayoutRoute.addChildren([
     ...appContentRoutes,
     learnCatalogRoute,
+    learnZenPlayerRoute,
     reviewRoute.addChildren([
       reviewIndexRoute,
       reviewSessionRoute,

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router';
-import { ArrowLeft, BookOpen, LayoutGrid, Pause, Play } from 'lucide-react';
+import { ArrowLeft, BookOpen, LayoutGrid, Pause, Play, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   EXPRESS_REVIEW_ONE_MINUTE_MS,
@@ -145,6 +145,7 @@ export function ZenBar({ pathname }: ZenBarProps) {
   const [running, setRunning] = useState(true);
   const setActiveTimerRunning = useUiStore((state) => state.setActiveTimerRunning);
   const progressRatio = useZenSessionStore((state) => state.progressRatio);
+  const comboCount = useZenSessionStore((state) => state.comboCount);
   const hasMaterialControl = useZenSessionStore((state) => state.hasMaterialControl);
   const materialOpen = useZenSessionStore((state) => state.materialOpen);
   const toggleMaterial = useZenSessionStore((state) => state.toggleMaterial);
@@ -163,6 +164,7 @@ export function ZenBar({ pathname }: ZenBarProps) {
   const exitPath = getZenExitPath(pathname);
   const title = countdown ? (countdownLabel ?? 'Revisão Expressa') : getZenTitle(pathname);
   const effectiveRatio = progressRatio ?? 1 / 3;
+  const progressPercent = Math.min(100, Math.max(0, Math.round(effectiveRatio * 100)));
   const effectiveRunning = countdown ? countdown.status === 'running' : running;
 
   useEffect(() => {
@@ -198,7 +200,14 @@ export function ZenBar({ pathname }: ZenBarProps) {
 
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="truncate text-xs font-semibold text-muted-foreground">{title}</span>
-        <div className="guara-progress-track" aria-hidden="true">
+        <div
+          role="progressbar"
+          aria-label="Progresso da sessão"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPercent}
+          className="guara-progress-track"
+        >
           <div
             className="guara-progress-fill guara-zen-progress-fill"
             style={{ transform: `scaleX(${effectiveRatio})` }}
@@ -206,7 +215,24 @@ export function ZenBar({ pathname }: ZenBarProps) {
         </div>
       </div>
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {comboCount !== null ? (
+          <span
+            data-testid="zen-combo-counter"
+            aria-label={`Combo atual: ${comboCount}`}
+            className={cn(
+              'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-xs font-semibold tabular',
+              comboCount > 0
+                ? 'border-warning-border bg-warning-soft text-warning'
+                : 'border-border bg-secondary text-muted-foreground',
+            )}
+          >
+            <Zap className="size-3 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Combo</span>
+            <span>{comboCount}</span>
+          </span>
+        ) : null}
+
         {pacingAlertLabel ? (
           <span
             data-testid="mock-pacing-alert"

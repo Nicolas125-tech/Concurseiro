@@ -14,6 +14,7 @@ interface ZenCountdownConfig {
 
 interface ZenSessionUiState extends ZenCountdownConfig {
   readonly progressRatio: number | null;
+  readonly comboCount: number | null;
   readonly hasMaterialControl: boolean;
   readonly materialOpen: boolean;
   readonly hasMapControl: boolean;
@@ -30,6 +31,7 @@ interface ZenSessionUiState extends ZenCountdownConfig {
     readonly onOpenMap: (() => void) | null;
   }) => void;
   setProgressRatio: (ratio: number | null) => void;
+  setComboCount: (count: number | null) => void;
   setMaterialOpen: (open: boolean) => void;
   toggleMaterial: () => void;
   resetZenSession: () => void;
@@ -55,6 +57,7 @@ const EMPTY_COUNTDOWN_CONFIG: ZenCountdownConfig = {
 
 export const useZenSessionStore = create<ZenSessionUiState>((set) => ({
   progressRatio: null,
+  comboCount: null,
   hasMaterialControl: false,
   materialOpen: false,
   hasMapControl: false,
@@ -74,6 +77,12 @@ export const useZenSessionStore = create<ZenSessionUiState>((set) => ({
 
   setProgressRatio: (ratio) => set({ progressRatio: clampRatio(ratio) }),
 
+  setComboCount: (count) =>
+    set({
+      comboCount:
+        count === null || !Number.isFinite(count) ? null : Math.max(0, Math.floor(count)),
+    }),
+
   setMaterialOpen: (open) => set({ materialOpen: open }),
 
   toggleMaterial: () => set((state) => ({ materialOpen: !state.materialOpen })),
@@ -81,6 +90,7 @@ export const useZenSessionStore = create<ZenSessionUiState>((set) => ({
   resetZenSession: () =>
     set({
       progressRatio: null,
+      comboCount: null,
       hasMaterialControl: false,
       materialOpen: false,
       hasMapControl: false,
