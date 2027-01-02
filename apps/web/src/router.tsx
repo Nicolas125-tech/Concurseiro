@@ -133,6 +133,9 @@ const LazyFlashcardsPage = lazy(
 const LazyStudyFocusSettingsPage = lazy(
   () => import('./features/focus-timer/StudyFocusSettingsPage'),
 );
+const LazyGamificationOverviewSection = lazy(
+  () => import('./features/gamification/GamificationOverviewSection'),
+);
 
 function RouteLoadingFallback() {
   return (
@@ -325,6 +328,13 @@ const appContentRoutes = ROUTES_CATALOG.filter(
         return (
           <Suspense fallback={<RouteLoadingFallback />}>
             <LazyTodayPage />
+          </Suspense>
+        );
+      }
+      if (route.path === '/hoje/desempenho') {
+        return (
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <LazyGamificationOverviewSection />
           </Suspense>
         );
       }

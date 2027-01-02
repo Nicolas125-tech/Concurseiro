@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
 import { ArrowRight, CheckCircle2, Search, X } from 'lucide-react';
-import { useMemo, useState, type FormEvent } from 'react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
 import { parseQuickLog } from '@guara/core';
 import {
   Button,
@@ -14,6 +14,7 @@ import {
   DialogTitle,
   Input,
 } from '@guara/design-system';
+import { gamificationQueryKeys } from '../lib/gamification-xp-emitter';
 import { filterQuickLaunchRoutes, resolveQuickLaunchPath } from '../lib/routes-catalog';
 import { recordQuickLog, storageAdapter, type QuickLogSavedSummary } from '../lib/storage-client';
 import { useUiStore } from '../stores/ui.store';
@@ -34,6 +35,7 @@ export function QuickLaunchModal() {
   const [savedSummary, setSavedSummary] = useState<QuickLogSavedSummary | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const savingLockRef = useRef(false);
 
   const isQuickLogMode = looksLikeQuickLog(query);
   const quickLogParse = useMemo(
@@ -70,12 +72,19 @@ export function QuickLaunchModal() {
         return;
       }
 
+      if (savingLockRef.current) {
+        return;
+      }
+      savingLockRef.current = true;
       setIsSaving(true);
       try {
         const summary = await recordQuickLog(parsed.value, storageAdapter, accountId);
         setSavedSummary(summary);
         setQuery('');
-        await queryClient.invalidateQueries({ queryKey: ['activities', accountId] });
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ['activities', accountId] }),
+          queryClient.invalidateQueries({ queryKey: gamificationQueryKeys.all(accountId) }),
+        ]);
         const boardSuffix = summary.parsed.board ? ` (${summary.parsed.board})` : '';
         pushToast({
           tone: 'success',
@@ -88,6 +97,7 @@ export function QuickLaunchModal() {
             : 'Não foi possível registrar a sessão neste momento.',
         );
       } finally {
+        savingLockRef.current = false;
         setIsSaving(false);
       }
       return;

@@ -2,8 +2,10 @@ import { QueryClient } from '@tanstack/react-query';
 import { DexieIndexedDbAdapter } from '@guara/adapters-storage';
 import {
   APPEARANCE_STORAGE_KEY,
+  calculateXpForSource,
   exportBackupEnvelope,
   exportStudyHistoryCsv,
+  grantXpUseCase,
   resolveDefaultTimezone,
   wipeLocalDataUseCase,
   type AppearancePreferences,
@@ -593,18 +595,10 @@ export async function recordQuickLog(
     ...(parsed.board ? { board: parsed.board } : {}),
   };
 
-  const xpPoints = parsed.correctQuestions * 10;
-  const xpRecord: XpEventRecord = {
-    id: createUuid(),
-    accountId,
-    createdAt: now,
-    updatedAt: now,
-    deletedAt: null,
-    revision: 1,
-    idempotencyKey: `xp:${idempotencyKey}`,
-    points: xpPoints,
-    reason: 'quick-log',
-  };
+  const xpPoints = calculateXpForSource({
+    source: 'quick_log',
+    correctQuestions: parsed.correctQuestions,
+  });
 
   const detail = parsed.board
     ? `${parsed.correctQuestions}/${parsed.totalQuestions} em ${parsed.subjectQuery} (${parsed.board})`
@@ -637,7 +631,17 @@ export async function recordQuickLog(
   };
 
   await storage.put('session_logs', sessionRecord);
-  await storage.put('xp_events', xpRecord);
+  await grantXpUseCase({
+    storage,
+    clock: { nowMs: () => Date.parse(now), nowIso: () => now },
+    idGenerator: { generate: createUuid },
+    accountId,
+    source: 'quick_log',
+    amount: xpPoints,
+    civilDate: now.slice(0, 10),
+    referenceId: sessionId,
+    idempotencyKey: `xp:${idempotencyKey}`,
+  });
   await storage.put('activities', activityRecord);
   await storage.enqueueOutbox(outboxEntry);
 

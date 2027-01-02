@@ -41,6 +41,7 @@ import {
   fetchWeeklyFocusSummary,
   focusTimerQueryKeys,
 } from '../../lib/focus-timer-client';
+import { gamificationQueryKeys } from '../../lib/gamification-xp-emitter';
 import { storageAdapter } from '../../lib/storage-client';
 import { studyPlanQueryKeys } from '../../lib/study-plan-client';
 import {
@@ -51,6 +52,7 @@ import {
 } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
 import { FinalSprintBadge } from '../questions-session/FinalSprintBadge';
+import { GamificationSummaryStrip } from '../gamification/GamificationSummaryStrip';
 import { DailyTrailSection } from './DailyTrailSection';
 import { DayClosingView } from './DayClosingView';
 
@@ -276,6 +278,7 @@ export function TodayPage({
       await Promise.all([
         refreshTrail(),
         queryClient.invalidateQueries({ queryKey: studyPlanQueryKeys.all(accountId) }),
+        queryClient.invalidateQueries({ queryKey: gamificationQueryKeys.all(accountId) }),
       ]);
       setStatusMessage(`Bloco "${block.title}" concluído.`);
     } catch (error) {
@@ -342,6 +345,13 @@ export function TodayPage({
           {actionError}
         </p>
       ) : null}
+
+      <GamificationSummaryStrip
+        storage={storage}
+        clock={clock}
+        accountId={accountId}
+        variant="inline"
+      />
 
       {profilesLoading ? (
         <p role="status" className="py-8 text-sm text-muted-foreground">
@@ -485,6 +495,9 @@ export function TodayPage({
             loading={closingLoading}
             summary={closingSummary}
             onOpenChange={setClosingOpen}
+            storage={storage}
+            clock={clock}
+            accountId={accountId}
           />
         </>
       )}

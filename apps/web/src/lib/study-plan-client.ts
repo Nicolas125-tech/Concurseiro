@@ -20,6 +20,7 @@ import {
 import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
 import { parseAiPlanGenerateJson } from '@guara/shared-schemas';
 import { createWebAiRouter } from './ai-client';
+import { emitGamificationXp } from './gamification-xp-emitter';
 import { DEFAULT_LOCAL_ACCOUNT_ID, storageAdapter } from './storage-client';
 
 export const SYSTEM_STUDY_PLAN_CLOCK: ClockPort = {
@@ -305,13 +306,26 @@ export async function completeBlock(params: {
   readonly examProfileId: string;
   readonly blockId: string;
 }) {
-  return completeStudyBlockUseCase({
-    storage: params.storage ?? storageAdapter,
-    clock: params.clock ?? SYSTEM_STUDY_PLAN_CLOCK,
-    accountId: params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID,
+  const storage = params.storage ?? storageAdapter;
+  const clock = params.clock ?? SYSTEM_STUDY_PLAN_CLOCK;
+  const accountId = params.accountId ?? DEFAULT_LOCAL_ACCOUNT_ID;
+  const saved = await completeStudyBlockUseCase({
+    storage,
+    clock,
+    accountId,
     examProfileId: params.examProfileId,
     blockId: params.blockId,
   });
+  await emitGamificationXp({
+    storage,
+    clock,
+    idGenerator: CRYPTO_STUDY_PLAN_ID_GEN,
+    accountId,
+    xpInput: { source: 'study_block_completed' },
+    idempotencyKey: `xp:study-block:${params.blockId}`,
+    referenceId: params.blockId,
+  });
+  return saved;
 }
 
 export async function reopenBlock(params: {
