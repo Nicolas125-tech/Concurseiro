@@ -4,6 +4,10 @@ export {
 } from './dexie-storage.adapter';
 export { InMemoryStorageAdapter } from './in-memory-storage.adapter';
 export {
+  LocalQuestionSearchAdapter,
+  type LocalQuestionSearchAdapterOptions,
+} from './local-question-search.adapter';
+export {
   IndexedDbBlobAdapter,
   type IndexedDbBlobAdapterOptions,
 } from './indexeddb-blob.adapter';

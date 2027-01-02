@@ -36,6 +36,7 @@ import {
   questionBankQueryKeys,
   tryRefineQuestionsWithAi,
 } from '../../lib/question-bank-client';
+import { invalidateQuestionSearchCache, questionSearchQueryKeys } from '../../lib/question-search-client';
 import { storageAdapter, upsertActivityRecord } from '../../lib/storage-client';
 import {
   createDefaultPdfPipeline,
@@ -515,7 +516,11 @@ export function ImportExamPdfPage({
           questions: draftQuestions,
         },
       });
-      await queryClient.invalidateQueries({ queryKey: questionBankQueryKeys.all(accountId) });
+      invalidateQuestionSearchCache(accountId);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: questionBankQueryKeys.all(accountId) }),
+        queryClient.invalidateQueries({ queryKey: questionSearchQueryKeys.all(accountId) }),
+      ]);
       setCommittedSummary({
         ...result,
         skippedDuplicates: Math.max(result.skippedDuplicates, duplicateCount),

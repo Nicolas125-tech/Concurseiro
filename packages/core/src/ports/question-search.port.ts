@@ -1,37 +1,50 @@
-export interface QuestionSearchDocument {
-  readonly id: string;
-  readonly accountId: string;
-  readonly statement: string;
-  readonly subjectId?: string;
-  readonly topicId?: string;
-  readonly board?: string;
-  readonly year?: number;
-  readonly agency?: string;
-}
+import type { Question, QuestionAnswerStatus } from '../question-bank/question-bank.types';
+import type { AccountId, EntityId } from './storage.port';
 
 export interface QuestionSearchQuery {
-  readonly accountId: string;
-  readonly text: string;
-  readonly subjectId?: string;
-  readonly topicId?: string;
-  readonly board?: string;
-  readonly year?: number;
-  readonly limit?: number;
-  readonly offset?: number;
+  readonly accountId: AccountId;
+  readonly query?: string;
+  readonly boardKeys?: readonly string[];
+  readonly agencyKeys?: readonly string[];
+  readonly roleKeys?: readonly string[];
+  readonly yearFrom?: number;
+  readonly yearTo?: number;
+  readonly subjectIds?: readonly EntityId[];
+  readonly topicIds?: readonly EntityId[];
+  readonly answerStatuses?: readonly QuestionAnswerStatus[];
+  readonly onlyEnabledPackages?: boolean;
+  readonly cursor?: string | null;
+  readonly pageSize?: number;
 }
 
-export interface QuestionSearchHit {
-  readonly id: string;
-  readonly score: number;
+export interface QuestionSearchFacetItem {
+  readonly key: string;
+  readonly label: string;
+  readonly count: number;
+}
+
+export interface QuestionSearchYearFacet {
+  readonly year: number;
+  readonly count: number;
+}
+
+export interface QuestionSearchFacets {
+  readonly boards: readonly QuestionSearchFacetItem[];
+  readonly agencies: readonly QuestionSearchFacetItem[];
+  readonly years: readonly QuestionSearchYearFacet[];
+  readonly statuses: readonly Record<QuestionAnswerStatus, number>[];
+  readonly roles?: readonly QuestionSearchFacetItem[];
 }
 
 export interface QuestionSearchResult {
-  readonly hits: readonly QuestionSearchHit[];
+  readonly items: readonly Question[];
   readonly total: number;
+  readonly nextCursor: string | null;
+  readonly facets: QuestionSearchFacets;
+  readonly elapsedMs: number;
 }
 
 export interface QuestionSearchPort {
   search(query: QuestionSearchQuery): Promise<QuestionSearchResult>;
-  index(documents: readonly QuestionSearchDocument[]): Promise<void>;
-  remove(accountId: string, ids: readonly string[]): Promise<void>;
+  invalidate(accountId?: AccountId): void;
 }

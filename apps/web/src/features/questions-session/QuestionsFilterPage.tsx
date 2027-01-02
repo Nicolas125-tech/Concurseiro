@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
-import { RotateCcw } from 'lucide-react';
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   EXPRESS_REVIEW_DURATION_MS,
   QUESTION_SESSION_DEFAULT_TARGET_ACCURACY,
   QUESTION_SESSION_VOLUMES,
   createCountdown,
+  createLocalQuestionSearchIndex,
   filterEligibleRealQuestions,
   resolveFinalSprintStatus,
   selectExpressReviewQueue,
@@ -14,11 +14,19 @@ import {
   selectWeightedQuestions,
   type ActiveQuestionSessionState,
   type OpenErrorsPort,
+  type QuestionAnswerStatus,
   type QuestionSessionMode,
   type QuestionSessionVolume,
 } from '@guara/core';
-import type { ClockPort, IdGeneratorPort, StoragePort } from '@guara/core/ports';
+import type {
+  ClockPort,
+  IdGeneratorPort,
+  QuestionSearchPort,
+  QuestionSearchQuery,
+  StoragePort,
+} from '@guara/core/ports';
 import {
+  Badge,
   Button,
   GuaraMascot,
   ToggleGroup,
@@ -31,6 +39,12 @@ import {
   finalSprintQueryKeys,
   updateFinalSprintManualEnabled,
 } from '../../lib/final-sprint-client';
+import {
+  questionSearchQueryKeys,
+  readSearchUrlParams,
+  resolveQuestionSearchAdapter,
+  writeSearchUrlParams,
+} from '../../lib/question-search-client';
 import {
   CRYPTO_QUESTION_SESSION_ID_GEN,
   SYSTEM_QUESTION_SESSION_CLOCK,
@@ -46,18 +60,31 @@ import {
   syllabusQueryKeys,
 } from '../../lib/syllabus-client';
 import { useUiStore } from '../../stores/ui.store';
+import { QuestionSearchBar } from '../question-bank/QuestionSearchBar';
 import { FinalSprintBadge } from './FinalSprintBadge';
 
 export interface QuestionsFilterPageProps {
   readonly storage?: StoragePort;
+  readonly searchPort?: QuestionSearchPort;
   readonly accountId?: string;
   readonly clock?: ClockPort;
   readonly idGenerator?: IdGeneratorPort;
   readonly openErrorsPort?: OpenErrorsPort;
 }
 
+const PAGE_SIZE = 20;
+
+const ANSWER_STATUS_META: Readonly<
+  Record<QuestionAnswerStatus, { readonly label: string; readonly variant: 'success' | 'danger' | 'warning' }>
+> = {
+  valid: { label: 'Válida', variant: 'success' },
+  annulled: { label: 'Anulada', variant: 'danger' },
+  changed: { label: 'Alterada', variant: 'warning' },
+};
+
 export function QuestionsFilterPage({
   storage = storageAdapter,
+  searchPort: searchPortProp,
   accountId: accountIdProp,
   clock = SYSTEM_QUESTION_SESSION_CLOCK,
   idGenerator = CRYPTO_QUESTION_SESSION_ID_GEN,
@@ -69,16 +96,66 @@ export function QuestionsFilterPage({
   const storeActiveExamId = useUiStore((state) => state.activeExamProfileId);
   const accountId = accountIdProp ?? storeAccountId;
 
+  const searchAdapter = useMemo(
+    () => resolveQuestionSearchAdapter(storage, searchPortProp),
+    [storage, searchPortProp],
+  );
+  const initialUrlState = useMemo(() => readSearchUrlParams(), []);
+
   const [mode, setMode] = useState<QuestionSessionMode>('weighted');
-  const [subjectId, setSubjectId] = useState('');
-  const [topicId, setTopicId] = useState('');
-  const [board, setBoard] = useState('');
-  const [year, setYear] = useState('');
+  const [searchQuery, setSearchQuery] = useState(initialUrlState.query);
+  const [subjectIds, setSubjectIds] = useState<readonly string[]>(initialUrlState.subjectIds);
+  const [topicIds, setTopicIds] = useState<readonly string[]>(initialUrlState.topicIds);
+  const [boardKeys, setBoardKeys] = useState<readonly string[]>(initialUrlState.boardKeys);
+  const [agencyKeys, setAgencyKeys] = useState<readonly string[]>(initialUrlState.agencyKeys);
+  const [roleKeys, setRoleKeys] = useState<readonly string[]>(initialUrlState.roleKeys);
+  const [answerStatuses, setAnswerStatuses] = useState<readonly QuestionAnswerStatus[]>(
+    initialUrlState.answerStatuses,
+  );
+  const [yearFrom, setYearFrom] = useState<number | undefined>(initialUrlState.yearFrom);
+  const [yearTo, setYearTo] = useState<number | undefined>(initialUrlState.yearTo);
+  const [yearFromRaw, setYearFromRaw] = useState(
+    initialUrlState.yearFrom !== undefined ? String(initialUrlState.yearFrom) : '',
+  );
+  const [yearToRaw, setYearToRaw] = useState(
+    initialUrlState.yearTo !== undefined ? String(initialUrlState.yearTo) : '',
+  );
+  const [cursorStack, setCursorStack] = useState<readonly (string | null)[]>([
+    initialUrlState.cursor,
+  ]);
   const [volume, setVolume] = useState<QuestionSessionVolume>(10);
   const [starting, setStarting] = useState(false);
   const [togglingSprint, setTogglingSprint] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+
+  const activeCursor = cursorStack[cursorStack.length - 1] ?? null;
+
+  useEffect(() => {
+    writeSearchUrlParams({
+      query: searchQuery,
+      boardKeys,
+      agencyKeys,
+      roleKeys,
+      ...(yearFrom !== undefined ? { yearFrom } : {}),
+      ...(yearTo !== undefined ? { yearTo } : {}),
+      subjectIds,
+      topicIds,
+      answerStatuses,
+      cursor: activeCursor,
+    });
+  }, [
+    searchQuery,
+    boardKeys,
+    agencyKeys,
+    roleKeys,
+    yearFrom,
+    yearTo,
+    subjectIds,
+    topicIds,
+    answerStatuses,
+    activeCursor,
+  ]);
 
   const { data: profiles = [], isLoading: profilesLoading } = useQuery({
     queryKey: syllabusQueryKeys.examProfiles(accountId),
@@ -113,6 +190,44 @@ export function QuestionsFilterPage({
     enabled: Boolean(activeExamId),
   });
 
+  const searchRequest: QuestionSearchQuery = useMemo(
+    () => ({
+      accountId,
+      ...(searchQuery.trim() ? { query: searchQuery } : {}),
+      ...(boardKeys.length > 0 ? { boardKeys } : {}),
+      ...(agencyKeys.length > 0 ? { agencyKeys } : {}),
+      ...(roleKeys.length > 0 ? { roleKeys } : {}),
+      ...(yearFrom !== undefined ? { yearFrom } : {}),
+      ...(yearTo !== undefined ? { yearTo } : {}),
+      ...(subjectIds.length > 0 ? { subjectIds } : {}),
+      ...(topicIds.length > 0 ? { topicIds } : {}),
+      ...(answerStatuses.length > 0 ? { answerStatuses } : {}),
+      onlyEnabledPackages: true,
+      cursor: activeCursor,
+      pageSize: PAGE_SIZE,
+    }),
+    [
+      accountId,
+      searchQuery,
+      boardKeys,
+      agencyKeys,
+      roleKeys,
+      yearFrom,
+      yearTo,
+      subjectIds,
+      topicIds,
+      answerStatuses,
+      activeCursor,
+    ],
+  );
+
+  const { data: searchResult, isFetching: isSearching } = useQuery({
+    queryKey: questionSearchQueryKeys.search('t23', searchRequest),
+    queryFn: () => searchAdapter.search(searchRequest),
+    enabled: Boolean(activeExamId),
+    placeholderData: (prev) => prev,
+  });
+
   const finalSprintStatus = useMemo(
     () =>
       activeExam
@@ -133,44 +248,63 @@ export function QuestionsFilterPage({
     return filterEligibleRealQuestions(pool.questions, pool.packages, {});
   }, [pool]);
 
-  const availableBoards = useMemo(() => {
-    const set = new Set<string>();
-    for (const q of allEligibleQuestions) {
-      const label = q.board.trim();
-      if (label) {
-        set.add(label);
-      }
-    }
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR'));
-  }, [allEligibleQuestions]);
-
-  const availableYears = useMemo(() => {
-    const set = new Set<number>();
-    for (const q of allEligibleQuestions) {
-      set.add(q.year);
-    }
-    return Array.from(set).sort((a, b) => b - a);
-  }, [allEligibleQuestions]);
-
-  const availableTopics = useMemo(() => {
+  const poolSearchIndex = useMemo(() => {
     if (!pool) {
+      return null;
+    }
+    return createLocalQuestionSearchIndex({
+      accountId,
+      questions: pool.questions,
+      packages: pool.packages,
+    });
+  }, [pool, accountId]);
+
+  const matchedSessionCandidates = useMemo(() => {
+    if (!pool || !poolSearchIndex) {
       return [];
     }
-    return subjectId
-      ? pool.topics.filter((item) => item.subjectId === subjectId)
-      : pool.topics;
-  }, [pool, subjectId]);
+    const baseQuery: QuestionSearchQuery = {
+      accountId,
+      ...(searchQuery.trim() ? { query: searchQuery } : {}),
+      ...(boardKeys.length > 0 ? { boardKeys } : {}),
+      ...(agencyKeys.length > 0 ? { agencyKeys } : {}),
+      ...(roleKeys.length > 0 ? { roleKeys } : {}),
+      ...(yearFrom !== undefined ? { yearFrom } : {}),
+      ...(yearTo !== undefined ? { yearTo } : {}),
+      ...(subjectIds.length > 0 ? { subjectIds } : {}),
+      ...(topicIds.length > 0 ? { topicIds } : {}),
+      ...(answerStatuses.length > 0 ? { answerStatuses } : {}),
+      onlyEnabledPackages: true,
+      pageSize: 50,
+    };
+    const collected = [];
+    let cursor: string | null = null;
+    do {
+      const page = poolSearchIndex.search({ ...baseQuery, cursor });
+      collected.push(...page.items);
+      cursor = page.nextCursor;
+    } while (cursor);
+    return collected;
+  }, [
+    pool,
+    poolSearchIndex,
+    accountId,
+    searchQuery,
+    boardKeys,
+    agencyKeys,
+    roleKeys,
+    yearFrom,
+    yearTo,
+    subjectIds,
+    topicIds,
+    answerStatuses,
+  ]);
 
   const selectedQuestions = useMemo(() => {
     if (!pool) {
       return [];
     }
-    const parsedYear = year ? Number(year) : undefined;
     const filters = {
-      ...(subjectId ? { subjectId } : {}),
-      ...(topicId ? { topicId } : {}),
-      ...(board ? { board } : {}),
-      ...(parsedYear !== undefined && Number.isInteger(parsedYear) ? { year: parsedYear } : {}),
       volume,
       targetAccuracyPercent: QUESTION_SESSION_DEFAULT_TARGET_ACCURACY,
     };
@@ -179,26 +313,21 @@ export function QuestionsFilterPage({
     const isFinalSprint = finalSprintStatus?.active ?? false;
     if (mode === 'express_5min') {
       return selectExpressReviewQueue({
-        questions: pool.questions,
+        questions: matchedSessionCandidates,
         packages: pool.packages,
         attempts: pool.attempts,
         examTopicLinks: pool.examTopicLinks,
         dueReviewQuestionIds: openErrorRefs.questionIds,
         dueReviewTopicIds: openErrorRefs.topicIds,
         finalSprint: isFinalSprint,
-        filters: {
-          ...(subjectId ? { subjectId } : {}),
-          ...(topicId ? { topicId } : {}),
-          ...(board ? { board } : {}),
-          ...(parsedYear !== undefined && Number.isInteger(parsedYear) ? { year: parsedYear } : {}),
-        },
+        filters: {},
         nowMs,
       });
     }
 
     if (mode === 'reinforcement') {
       return selectReinforcementQuestions({
-        questions: pool.questions,
+        questions: matchedSessionCandidates,
         packages: pool.packages,
         attempts: pool.attempts,
         examTopicLinks: pool.examTopicLinks,
@@ -213,7 +342,7 @@ export function QuestionsFilterPage({
     }
 
     return selectWeightedQuestions({
-      questions: pool.questions,
+      questions: matchedSessionCandidates,
       packages: pool.packages,
       attempts: pool.attempts,
       examTopicLinks: pool.examTopicLinks,
@@ -223,7 +352,7 @@ export function QuestionsFilterPage({
       filters,
       nowMs,
     });
-  }, [pool, mode, subjectId, topicId, board, year, volume, clock, openErrorRefs, finalSprintStatus]);
+  }, [pool, matchedSessionCandidates, mode, volume, clock, openErrorRefs, finalSprintStatus]);
 
   async function handleToggleFinalSprint(nextEnabled: boolean) {
     if (!activeExamId) {
@@ -254,15 +383,37 @@ export function QuestionsFilterPage({
     }
   }
 
-  const hasActiveFilters = Boolean(subjectId || topicId || board || year);
+  const hasActiveFilters = Boolean(
+    searchQuery.trim() ||
+      subjectIds.length > 0 ||
+      topicIds.length > 0 ||
+      boardKeys.length > 0 ||
+      agencyKeys.length > 0 ||
+      roleKeys.length > 0 ||
+      answerStatuses.length > 0 ||
+      yearFrom !== undefined ||
+      yearTo !== undefined,
+  );
   const isLoading = profilesLoading || (Boolean(activeExamId) && poolLoading);
+
+  function resetPagination() {
+    setCursorStack([null]);
+  }
 
   function handleClearFilters() {
     startTransition(() => {
-      setSubjectId('');
-      setTopicId('');
-      setBoard('');
-      setYear('');
+      setSearchQuery('');
+      setSubjectIds([]);
+      setTopicIds([]);
+      setBoardKeys([]);
+      setAgencyKeys([]);
+      setRoleKeys([]);
+      setAnswerStatuses([]);
+      setYearFrom(undefined);
+      setYearTo(undefined);
+      setYearFromRaw('');
+      setYearToRaw('');
+      resetPagination();
     });
   }
 
@@ -306,6 +457,9 @@ export function QuestionsFilterPage({
       setStarting(false);
     }
   }
+
+  const matchedPreviewItems = searchResult?.items ?? [];
+  const matchedTotal = searchResult?.total ?? matchedSessionCandidates.length;
 
   return (
     <div className="guara-page flex min-w-0 flex-col gap-8">
@@ -424,98 +578,73 @@ export function QuestionsFilterPage({
             </p>
           </section>
 
-          <section aria-label="Filtros de questões" className="grid grid-cols-1 gap-4 border-b border-border pb-6 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="filter-subject" className="text-sm font-semibold text-foreground">
-                Matéria
-              </label>
-              <select
-                id="filter-subject"
-                value={subjectId}
-                onChange={(event) => {
-                  const nextSubject = event.target.value;
-                  startTransition(() => {
-                    setSubjectId(nextSubject);
-                    setTopicId('');
-                  });
-                }}
-                className="guara-native-select min-h-10 w-full px-3 text-sm"
-              >
-                <option value="">Todas as matérias</option>
-                {(pool?.subjects ?? []).map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="filter-topic" className="text-sm font-semibold text-foreground">
-                Tópico
-              </label>
-              <select
-                id="filter-topic"
-                value={topicId}
-                onChange={(event) => {
-                  const nextTopic = event.target.value;
-                  startTransition(() => setTopicId(nextTopic));
-                }}
-                className="guara-native-select min-h-10 w-full px-3 text-sm"
-              >
-                <option value="">Todos os tópicos</option>
-                {availableTopics.map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="filter-board" className="text-sm font-semibold text-foreground">
-                Banca
-              </label>
-              <select
-                id="filter-board"
-                value={board}
-                onChange={(event) => {
-                  const nextBoard = event.target.value;
-                  startTransition(() => setBoard(nextBoard));
-                }}
-                className="guara-native-select min-h-10 w-full px-3 text-sm"
-              >
-                <option value="">Todas as bancas</option>
-                {availableBoards.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="filter-year" className="text-sm font-semibold text-foreground">
-                Ano
-              </label>
-              <select
-                id="filter-year"
-                value={year}
-                onChange={(event) => {
-                  const nextYear = event.target.value;
-                  startTransition(() => setYear(nextYear));
-                }}
-                className="guara-native-select min-h-10 w-full px-3 text-sm"
-              >
-                <option value="">Todos os anos</option>
-                {availableYears.map((item) => (
-                  <option key={item} value={String(item)}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </section>
+          <QuestionSearchBar
+            query={searchQuery}
+            boardKeys={boardKeys}
+            agencyKeys={agencyKeys}
+            roleKeys={roleKeys}
+            answerStatuses={answerStatuses}
+            yearFromRaw={yearFromRaw}
+            yearToRaw={yearToRaw}
+            subjectIds={subjectIds}
+            topicIds={topicIds}
+            subjects={pool?.subjects ?? []}
+            topics={pool?.topics ?? []}
+            showHierarchy
+            facets={searchResult?.facets}
+            total={matchedTotal}
+            isLoading={isSearching && !searchResult}
+            hasActiveFilters={hasActiveFilters}
+            onQueryChange={(next) => {
+              setSearchQuery(next);
+              resetPagination();
+            }}
+            onBoardChange={(next) => {
+              setBoardKeys(next);
+              resetPagination();
+            }}
+            onAgencyChange={(next) => {
+              setAgencyKeys(next);
+              resetPagination();
+            }}
+            onRoleChange={(next) => {
+              setRoleKeys(next);
+              resetPagination();
+            }}
+            onAnswerStatusChange={(next) => {
+              setAnswerStatuses(next);
+              resetPagination();
+            }}
+            onSubjectChange={(next) => {
+              setSubjectIds(next);
+              resetPagination();
+            }}
+            onTopicChange={(next) => {
+              setTopicIds(next);
+              resetPagination();
+            }}
+            onYearRawChange={(fromRaw, toRaw) => {
+              setYearFromRaw(fromRaw);
+              setYearToRaw(toRaw);
+            }}
+            onYearRangeChange={(from, to) => {
+              setYearFrom(from);
+              setYearTo(to);
+              resetPagination();
+            }}
+            onClearFilters={handleClearFilters}
+            showClearButton={selectedQuestions.length > 0 || !hasActiveFilters}
+            canPrevPage={cursorStack.length > 1}
+            canNextPage={Boolean(searchResult?.nextCursor)}
+            pageNumber={cursorStack.length}
+            onPrevPage={() => setCursorStack((prev) => (prev.length > 1 ? prev.slice(0, -1) : prev))}
+            onNextPage={() => {
+              const next = searchResult?.nextCursor;
+              if (next) {
+                setCursorStack((prev) => [...prev, next]);
+              }
+            }}
+          />
 
           <section aria-label="Volume de questões" className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
             {mode === 'express_5min' ? (
@@ -543,13 +672,6 @@ export function QuestionsFilterPage({
                 </ToggleGroup>
               </div>
             )}
-
-            {hasActiveFilters ? (
-              <Button type="button" variant="ghost" size="sm" onClick={handleClearFilters}>
-                <RotateCcw className="size-4" aria-hidden="true" />
-                Limpar filtros
-              </Button>
-            ) : null}
           </section>
 
           {selectedQuestions.length === 0 ? (
@@ -600,20 +722,56 @@ export function QuestionsFilterPage({
               </div>
             </section>
           ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <p className="text-sm text-muted-foreground">
-                A sessão abre em modo foco com cronômetro único, painel de material e atalhos de teclado.
-              </p>
-              <Button
-                type="button"
-                variant="default"
-                size="md"
-                disabled={starting}
-                onClick={() => void handleStartSession()}
-              >
-                {mode === 'express_5min' ? 'Iniciar Revisão 5 min' : 'Iniciar sessão'}
-              </Button>
-            </div>
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <p className="text-sm text-muted-foreground">
+                  A sessão abre em modo foco com cronômetro único, painel de material e atalhos de teclado.
+                </p>
+                <Button
+                  type="button"
+                  variant="default"
+                  size="md"
+                  disabled={starting}
+                  onClick={() => void handleStartSession()}
+                >
+                  {mode === 'express_5min' ? 'Iniciar Revisão 5 min' : 'Iniciar sessão'}
+                </Button>
+              </div>
+
+              {matchedPreviewItems.length > 0 ? (
+                <section
+                  aria-label="Questões reais compatíveis"
+                  data-testid="questions-filter-results"
+                  className="flex min-w-0 flex-col gap-3 border-t border-border pt-6"
+                >
+                  <h2 className="font-display text-base font-bold text-foreground">
+                    Questões reais correspondentes
+                  </h2>
+                  <ul className="flex min-w-0 flex-col divide-y divide-border border-t border-b border-border">
+                    {matchedPreviewItems.map((question) => {
+                      const statusMeta = ANSWER_STATUS_META[question.answerStatus];
+                      return (
+                        <li key={question.id} className="flex min-w-0 flex-col gap-1.5 py-3">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline">{question.board}</Badge>
+                            <span className="font-mono text-xs text-muted-foreground tabular-nums">
+                              {question.year}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {question.agency} · {question.role}
+                            </span>
+                            <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+                          </div>
+                          <p className="prose-measure break-words text-sm text-foreground">
+                            {question.statement}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ) : null}
+            </>
           )}
         </div>
       )}

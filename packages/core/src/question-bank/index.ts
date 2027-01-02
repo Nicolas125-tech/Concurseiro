@@ -9,3 +9,5 @@ export * from './question-dedup';
 export * from './batch-question-parser';
 export * from './commit-exam-import.use-case';
 export * from './ingest-question-batch.use-case';
+export * from './local-question-search.engine';
+export * from './search-url-params';

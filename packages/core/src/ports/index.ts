@@ -20,11 +20,12 @@ export type {
 export type { CachePort } from './cache.port';
 export type { EnqueueJobInput, JobQueuePort, JobStatus, QueuedJob } from './job-queue.port';
 export type {
-  QuestionSearchDocument,
-  QuestionSearchHit,
+  QuestionSearchFacetItem,
+  QuestionSearchFacets,
   QuestionSearchPort,
   QuestionSearchQuery,
   QuestionSearchResult,
+  QuestionSearchYearFacet,
 } from './question-search.port';
 export type { SecretVaultPort } from './secret-vault.port';
 export type { ClockPort } from './clock.port';
