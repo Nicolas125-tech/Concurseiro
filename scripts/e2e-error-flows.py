@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 130, snapshot_db["version"]
+                assert snapshot_db["version"] == 140, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 130, nic58_db_counts
+                assert nic58_db_counts["version"] == 140, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 130, nic60_db_ver
+                    assert nic60_db_ver["version"] == 140, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3570,7 +3570,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic62_db_ver == {
-                        "version": 130,
+                        "version": 140,
                         "hasAttempts": True,
                         "hasReports": True,
                     }, nic62_db_ver
@@ -4593,7 +4593,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic64_db_info == {"version": 130, "hasMockRuns": True}, nic64_db_info
+                    assert nic64_db_info == {"version": 140, "hasMockRuns": True}, nic64_db_info
 
                     # Flow A: Cebraspe + Prova real em T-25 -> T-26 -> T-27
                     page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
@@ -4935,7 +4935,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic65_db_info == {"version": 130, "hasErrorEntries": True}, nic65_db_info
+                    assert nic65_db_info == {"version": 140, "hasErrorEntries": True}, nic65_db_info
 
                     page.goto(f"{base_url}/revisar/erros", wait_until="networkidle")
                     page.get_by_text("Questão importada da caixa de simulados sobre revogação.").wait_for()
@@ -5234,7 +5234,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic66_db_info == {
-                        "version": 130,
+                        "version": 140,
                         "hasDecks": True,
                         "hasCards": True,
                     }, nic66_db_info
@@ -5581,7 +5581,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic67_db_info == {
-                        "version": 130,
+                        "version": 140,
                         "hasSubjectIdx": True,
                         "hasStartedIdx": True,
                         "hasModeIdx": True,
@@ -6028,7 +6028,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic68_db_info == {
-                        "version": 130,
+                        "version": 140,
                         "hasCompoundKey": True,
                         "hasSourceIdx": True,
                         "hasCivilDateIdx": True,
@@ -6591,7 +6591,7 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": {"error": err_ov_nic69, "partial": partial_ov_nic69},
                     }
 
-                    # 40. NIC-71 upgrade real Dexie v12 -> v13 + snapshot guara_pre_migration_v13 + cache offline + zero AI calls
+                    # 40. NIC-71/NIC-76 upgrade real Dexie v12 -> v14 + snapshot guara_pre_migration_v14 + backfill *Key + taxonomy_aliases
                     ctx_nic71 = browser.new_context(viewport={"width": 1280, "height": 800})
                     page = ctx_nic71.new_page()
                     attach_monitors(page, base_url, console_errors, page_errors, external_requests)
@@ -6638,12 +6638,22 @@ def run_suite() -> dict[str, Any]:
                           };
                           req.onsuccess = () => {
                             const db = req.result;
-                            const tx = db.transaction(['xp_events', 'schema_migrations'], 'readwrite');
+                            const tx = db.transaction(['xp_events', 'questions', 'schema_migrations'], 'readwrite');
                             tx.objectStore('xp_events').put({
                               id: 'xp-v12-e2e-keep', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
                               deletedAt: null, revision: 1, source: 'quick_log', amount: 25,
                               civilDate: nowIso.slice(0, 10), idempotencyKey: 'xp-v12-e2e-keep',
                               points: 25, reason: 'quick_log',
+                            });
+                            tx.objectStore('questions').put({
+                              id: 'q-v12-e2e-backfill', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, examPackageId: 'pkg-v12',
+                              statement: 'Questão legada para backfill de taxonomia.',
+                              alternatives: [], answerStatus: 'valid',
+                              board: 'CESPE/UnB', year: 2025,
+                              agency: 'Tribunal Regional Federal da 3ª Região',
+                              role: 'Analista Judiciário', assetIds: [],
+                              contentHash: 'e'.repeat(64), origin: 'real_exam',
                             });
                             for (let v = 1; v <= 12; v += 1) {
                               tx.objectStore('schema_migrations').put({
@@ -6658,7 +6668,7 @@ def run_suite() -> dict[str, Any]:
                     )
                     page.unroute(seed_v12_url, _serve_seed_html)
 
-                    # Reabre o app (dispara snapshot guara_pre_migration_v13 e upgrade v12 -> v13)
+                    # Reabre o app (dispara snapshot guara_pre_migration_v14 e upgrade v12 -> v14)
                     enter_local_mode(page, base_url)
                     nic71_db_info = page.evaluate(
                         """() => new Promise((resolve, reject) => {
@@ -6667,9 +6677,11 @@ def run_suite() -> dict[str, Any]:
                           req.onsuccess = () => {
                             try {
                               const db = req.result;
-                              const tx = db.transaction(['schema_migrations', 'xp_events', 'learning_lesson_cache', 'learning_progress'], 'readonly');
+                              const tx = db.transaction(['schema_migrations', 'xp_events', 'questions', 'learning_lesson_cache', 'learning_progress', 'taxonomy_aliases'], 'readonly');
                               const cacheStore = tx.objectStore('learning_lesson_cache');
                               const progStore = tx.objectStore('learning_progress');
+                              const qStore = tx.objectStore('questions');
+                              const aliasStore = tx.objectStore('taxonomy_aliases');
                               const cacheCompoundUnique = cacheStore.indexNames.contains('[accountId+cacheKey]') && cacheStore.index('[accountId+cacheKey]').unique;
                               const cacheTopicIdx = cacheStore.indexNames.contains('[accountId+topicId]');
                               const cacheKindIdx = cacheStore.indexNames.contains('[accountId+kind]');
@@ -6679,14 +6691,33 @@ def run_suite() -> dict[str, Any]:
                               const progMasteryIdx = progStore.indexNames.contains('[accountId+masteryLevel]');
                               const progUpdatedIdx = progStore.indexNames.contains('updatedAt');
                               const progGlobalUnique = Array.from(progStore.indexNames).some(n => n === 'topicId' && progStore.index(n).unique);
+                              const aliasCompoundUnique = aliasStore.indexNames.contains('[accountId+dimension+aliasKey]') && aliasStore.index('[accountId+dimension+aliasKey]').unique;
+                              const aliasGlobalUnique = Array.from(aliasStore.indexNames).some(n => n === 'aliasKey' && aliasStore.index(n).unique);
+                              const qBoardYearIdx = qStore.indexNames.contains('[accountId+boardKey+year]');
+                              const qAgencyIdx = qStore.indexNames.contains('[accountId+agencyKey]');
+                              const qRoleIdx = qStore.indexNames.contains('[accountId+roleKey]');
+                              const qStatusIdx = qStore.indexNames.contains('[accountId+answerStatus]');
+                              const qSubjectTopicIdx = qStore.indexNames.contains('[accountId+subjectKey+topicKey]');
                               const migReq = tx.objectStore('schema_migrations').getAll();
                               const xpReq = tx.objectStore('xp_events').get('xp-v12-e2e-keep');
+                              const qReq = qStore.get('q-v12-e2e-backfill');
                               tx.oncomplete = () => {
                                 try {
                                   const out = {
                                     version: db.version,
                                     migrations: migReq.result.map(m => m.version).sort((a, b) => a - b),
                                     keptXpId: xpReq.result ? xpReq.result.id : null,
+                                    backfillBoardKey: qReq.result ? qReq.result.boardKey : null,
+                                    backfillAgencyKey: qReq.result ? qReq.result.agencyKey : null,
+                                    backfillRoleKey: qReq.result ? qReq.result.roleKey : null,
+                                    backfillHashKept: qReq.result ? qReq.result.contentHash === 'e'.repeat(64) : false,
+                                    aliasCompoundUnique,
+                                    aliasGlobalUnique,
+                                    qBoardYearIdx,
+                                    qAgencyIdx,
+                                    qRoleIdx,
+                                    qStatusIdx,
+                                    qSubjectTopicIdx,
                                     cacheCompoundUnique,
                                     cacheTopicIdx,
                                     cacheKindIdx,
@@ -6698,7 +6729,7 @@ def run_suite() -> dict[str, Any]:
                                     progGlobalUnique,
                                   };
                                   db.close();
-                                  const snapReq = indexedDB.open('guara_pre_migration_v13');
+                                  const snapReq = indexedDB.open('guara_pre_migration_v14');
                                   snapReq.onsuccess = () => {
                                     try {
                                       const sdb = snapReq.result;
@@ -6731,9 +6762,20 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic71_db_info == {
-                        "version": 130,
-                        "migrations": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+                        "version": 140,
+                        "migrations": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
                         "keptXpId": "xp-v12-e2e-keep",
+                        "backfillBoardKey": "cebraspe",
+                        "backfillAgencyKey": "trf-3",
+                        "backfillRoleKey": "analista-judiciario",
+                        "backfillHashKept": True,
+                        "aliasCompoundUnique": True,
+                        "aliasGlobalUnique": False,
+                        "qBoardYearIdx": True,
+                        "qAgencyIdx": True,
+                        "qRoleIdx": True,
+                        "qStatusIdx": True,
+                        "qSubjectTopicIdx": True,
                         "cacheCompoundUnique": True,
                         "cacheTopicIdx": True,
                         "cacheKindIdx": True,
@@ -6744,7 +6786,7 @@ def run_suite() -> dict[str, Any]:
                         "progUpdatedIdx": True,
                         "progGlobalUnique": False,
                         "snapshotFrom": 12,
-                        "snapshotTo": 13,
+                        "snapshotTo": 14,
                         "snapshotXpCount": 1,
                     }, nic71_db_info
 
@@ -6787,21 +6829,26 @@ def run_suite() -> dict[str, Any]:
                     assert "Princípios da Administração Pública (LIMPE)" in page.inner_text("main")
                     ctx_nic71.set_offline(False)
 
-                    # Confirma invariante AC-72: zero itens gravados em questions
-                    q_count_nic71 = page.evaluate(
+                    # Confirma invariante AC-72: apenas a questão real semeada para backfill v14 permanece em questions
+                    q_rows_nic71 = page.evaluate(
                         """() => new Promise((resolve, reject) => {
                           const req = indexedDB.open('guara_local_db');
                           req.onsuccess = () => {
                             const db = req.result;
                             const tx = db.transaction('questions', 'readonly');
-                            const c = tx.objectStore('questions').count();
-                            c.onsuccess = () => { db.close(); resolve(c.result); };
-                            c.onerror = () => { db.close(); reject(c.error); };
+                            const all = tx.objectStore('questions').getAll();
+                            all.onsuccess = () => {
+                              db.close();
+                              resolve(all.result.map(q => ({ id: q.id, origin: q.origin })));
+                            };
+                            all.onerror = () => { db.close(); reject(all.error); };
                           };
                           req.onerror = () => reject(req.error);
                         })"""
                     )
-                    assert q_count_nic71 == 0, q_count_nic71
+                    assert q_rows_nic71 == [
+                        {"id": "q-v12-e2e-backfill", "origin": "real_exam"}
+                    ], q_rows_nic71
 
                     learn_light_h1 = measure_contrast(page, "h1")
                     assert (learn_light_h1["ratio"] or 0) >= 4.5, learn_light_h1
@@ -6817,6 +6864,7 @@ def run_suite() -> dict[str, Any]:
                     results["scenarios"]["nic71_learning_mode_offline_and_migration"] = {
                         "status": "PASS",
                         "dexieV12ToV13AndSnapshot": True,
+                        "dexieV12ToV14AndSnapshot": True,
                         "offlineStarterAndCacheReopen": True,
                         "questionsTableUntouched": True,
                         "contrastLightDark": [learn_light_h1["ratio"], learn_dark_h1["ratio"]],
