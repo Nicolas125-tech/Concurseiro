@@ -1236,9 +1236,9 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert snapshot_db["version"] == 110, snapshot_db["version"]
+                assert snapshot_db["version"] == 120, snapshot_db["version"]
                 migration_versions = sorted(m["version"] for m in snapshot_db["schema_migrations"])
-                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], migration_versions
+                assert migration_versions == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], migration_versions
                 assert len(snapshot_db["exam_profiles"]) == 1
                 assert snapshot_db["exam_profiles"][0]["name"] == "Tribunais"
                 assert "starterTemplateId" not in snapshot_db["exam_profiles"][0]
@@ -1804,7 +1804,7 @@ def run_suite() -> dict[str, Any]:
                       };
                     })"""
                 )
-                assert nic58_db_counts["version"] == 110, nic58_db_counts
+                assert nic58_db_counts["version"] == 120, nic58_db_counts
                 assert nic58_db_counts["exam_profiles"] == 1, nic58_db_counts
                 assert nic58_db_counts["subjects"] == 1, nic58_db_counts
                 assert nic58_db_counts["topics"] == 1, nic58_db_counts
@@ -2874,7 +2874,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic60_db_ver["version"] == 110, nic60_db_ver
+                    assert nic60_db_ver["version"] == 120, nic60_db_ver
                     assert nic60_db_ver["hasStudyBlocks"] is True, nic60_db_ver
 
                     # Gerar plano automático (120 min/dia, Seg-Sex)
@@ -3332,7 +3332,7 @@ def run_suite() -> dict[str, Any]:
                     ql_input = ql_dlg.locator("input").first
                     ql_input.fill("30 24 adm")
                     ql_input.press("Enter")
-                    page.get_by_text("Sessão registrada: 24/30 em adm · +240 XP").wait_for()
+                    page.get_by_text("Sessão registrada: 24/30 em adm · +63 XP").wait_for()
                     page.keyboard.press("Escape")
 
                     # Concluir passo 3 -> avançar para 4. Fechar o dia e abrir G-06 via Continuar agora
@@ -3345,7 +3345,7 @@ def run_suite() -> dict[str, Any]:
                     closing_dlg.wait_for()
                     closing_text = closing_dlg.inner_text()
                     assert "24/30 (80%)" in closing_text, closing_text
-                    assert "240 XP" in closing_text, closing_text
+                    assert "63 XP" in closing_text, closing_text
                     assert "1 dia" in closing_text, closing_text
                     assert "NaN" not in closing_text and "Infinity" not in closing_text
                     celeb_alt = closing_dlg.get_by_role("img").get_attribute("alt") or ""
@@ -3364,7 +3364,7 @@ def run_suite() -> dict[str, Any]:
                         "status": "PASS",
                         "autoSkippedReviews": True,
                         "resumedAfterReload": "real_questions",
-                        "closingSummary": {"accuracy": "24/30 (80%)", "xp": "240 XP", "streak": "1 dia"},
+                        "closingSummary": {"accuracy": "24/30 (80%)", "xp": "63 XP", "streak": "1 dia"},
                         "contrastLightH1": t18_light_h1["ratio"],
                         "contrastLightHeroH2": t18_light_hero_h2["ratio"],
                         "contrastDarkH1": t18_dark_h1["ratio"],
@@ -3570,7 +3570,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic62_db_ver == {
-                        "version": 110,
+                        "version": 120,
                         "hasAttempts": True,
                         "hasReports": True,
                     }, nic62_db_ver
@@ -4591,7 +4591,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic64_db_info == {"version": 110, "hasMockRuns": True}, nic64_db_info
+                    assert nic64_db_info == {"version": 120, "hasMockRuns": True}, nic64_db_info
 
                     # Flow A: Cebraspe + Prova real em T-25 -> T-26 -> T-27
                     page.goto(f"{base_url}/estudar/simulado", wait_until="networkidle")
@@ -4933,7 +4933,7 @@ def run_suite() -> dict[str, Any]:
                           };
                         })"""
                     )
-                    assert nic65_db_info == {"version": 110, "hasErrorEntries": True}, nic65_db_info
+                    assert nic65_db_info == {"version": 120, "hasErrorEntries": True}, nic65_db_info
 
                     page.goto(f"{base_url}/revisar/erros", wait_until="networkidle")
                     page.get_by_text("Questão importada da caixa de simulados sobre revogação.").wait_for()
@@ -5232,7 +5232,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic66_db_info == {
-                        "version": 110,
+                        "version": 120,
                         "hasDecks": True,
                         "hasCards": True,
                     }, nic66_db_info
@@ -5579,7 +5579,7 @@ def run_suite() -> dict[str, Any]:
                         })"""
                     )
                     assert nic67_db_info == {
-                        "version": 110,
+                        "version": 120,
                         "hasSubjectIdx": True,
                         "hasStartedIdx": True,
                         "hasModeIdx": True,
@@ -5978,6 +5978,247 @@ def run_suite() -> dict[str, Any]:
                         "overflowPx": err_ov_nic67,
                     }
                     ctx_nic67_err.close()
+
+                    # 36. NIC-68 fluxo feliz (T-18, G-01, revisão, G-06, T-19 /hoje/desempenho, Dexie v12, idempotência e Q18)
+                    ctx_nic68 = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic68.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic68", "TRF-3 Analista")
+
+                    nic68_db_info = page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const today = nowIso.slice(0, 10);
+                          const req = indexedDB.open('guara_local_db');
+                          req.onerror = () => reject(req.error);
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['xp_events', 'flashcard_decks', 'flashcards'], 'readwrite');
+                            const idxNames = Array.from(tx.objectStore('xp_events').indexNames);
+                            tx.objectStore('flashcard_decks').put({
+                              id: 'deck-nic68', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, name: 'Administrativo',
+                            });
+                            tx.objectStore('flashcards').put({
+                              id: 'fc-nic68', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, deckId: 'deck-nic68',
+                              front: 'O que é autotutela?',
+                              back: 'Poder de rever seus próprios atos.',
+                              sm2: { repetitions: 0, intervalDays: 0, easeFactor: 2.5, nextReviewDate: today },
+                              nextReviewDate: today,
+                              idempotencyKey: 'fc-nic68-key',
+                            });
+                            tx.oncomplete = () => {
+                              const info = {
+                                version: db.version,
+                                hasCompoundKey: idxNames.includes('[accountId+idempotencyKey]'),
+                                hasSourceIdx: idxNames.includes('[accountId+source]'),
+                                hasCivilDateIdx: idxNames.includes('[accountId+civilDate]'),
+                                hasCreatedAtIdx: idxNames.includes('createdAt'),
+                                hasGlobalIdem: idxNames.includes('idempotencyKey'),
+                              };
+                              db.close();
+                              resolve(info);
+                            };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                        })"""
+                    )
+                    assert nic68_db_info == {
+                        "version": 120,
+                        "hasCompoundKey": True,
+                        "hasSourceIdx": True,
+                        "hasCivilDateIdx": True,
+                        "hasCreatedAtIdx": True,
+                        "hasGlobalIdem": False,
+                    }, nic68_db_info
+
+                    # Zero XP inicial em Hoje (T-18)
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    strip = page.get_by_test_id("gamification-summary-strip")
+                    strip.wait_for()
+                    strip_zero_text = strip.inner_text()
+                    assert "Nível 1" in strip_zero_text and "0 XP" in strip_zero_text, strip_zero_text
+                    assert "0 dias seguidos" in strip_zero_text, strip_zero_text
+                    assert "NaN" not in strip_zero_text and "Infinity" not in strip_zero_text
+
+                    # Registrar estudo via G-01 (30 22 adm cebraspe -> 15 + 44 = 59 XP)
+                    page.keyboard.press("Control+k")
+                    ql = page.get_by_role("dialog", name="Ação rápida")
+                    ql.wait_for()
+                    ql.locator("input").first.fill("30 22 adm cebraspe")
+                    ql.locator("input").first.press("Enter")
+                    page.get_by_text("Sessão registrada: 22/30 em adm (cebraspe) · +59 XP").wait_for()
+                    page.keyboard.press("Escape")
+                    strip.get_by_text("59 XP").wait_for()
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("gamification-summary-strip").get_by_text("59 XP").wait_for()
+
+                    # Concluir revisão de flashcard (+5 XP -> 64 XP) sem duplicar no reload
+                    page.goto(f"{base_url}/revisar/flashcards?deckId=deck-nic68", wait_until="networkidle")
+                    page.get_by_role("button", name="Revisar agora").click()
+                    page.get_by_test_id("flashcard-flip-card").wait_for()
+                    page.keyboard.press("Space")
+                    page.wait_for_function(
+                        "() => document.querySelector('[data-testid=\"flashcard-flip-card\"]')?.getAttribute('data-flipped') === 'true'"
+                    )
+                    page.get_by_role("button", name=re.compile(r"\bBom\b")).click()
+                    page.get_by_test_id("flashcards-review-summary").wait_for()
+
+                    # Navegar para T-19 (/hoje/desempenho) e validar progresso, 28d, resgate único (64 + 40 = 104 XP -> Nível 2) e Q18
+                    page.goto(f"{base_url}/hoje/desempenho", wait_until="networkidle")
+                    page.get_by_role("heading", name="Desempenho").wait_for()
+                    page.get_by_text("64 XP").first.wait_for()
+                    assert page.get_by_test_id("gamification-grid-28d").locator("[data-streak-status]").count() == 28
+                    t19_body_lower = page.inner_text("main").lower()
+                    for banned_q18 in ("ranking", "leaderboard", "loja virtual", "moedas", "corações", "vidas"):
+                        assert banned_q18 not in t19_body_lower, f"Termo Q18 proibido encontrado: {banned_q18}"
+                    assert_strict_world_copy(page, "nic68_t19")
+
+                    t19_light_h1 = measure_contrast(page, "h1")
+                    assert (t19_light_h1["ratio"] or 0) >= 4.5, t19_light_h1
+                    page.evaluate("() => { document.documentElement.dataset.theme = 'dark'; }")
+                    page.wait_for_timeout(100)
+                    t19_dark_h1 = measure_contrast(page, "h1")
+                    assert (t19_dark_h1["ratio"] or 0) >= 4.5, t19_dark_h1
+                    page.evaluate("() => { delete document.documentElement.dataset.theme; }")
+
+                    mission_row = page.get_by_test_id("mission-row-daily_questions")
+                    mission_row.get_by_role("button", name="Resgatar bônus").click()
+                    mission_row.get_by_text("Bônus creditado").wait_for()
+                    page.get_by_text("Nível 2").first.wait_for()
+                    page.get_by_text("104 XP").first.wait_for()
+
+                    page.reload(wait_until="networkidle")
+                    page.get_by_text("Nível 2").first.wait_for()
+                    page.get_by_text("104 XP").first.wait_for()
+                    page.get_by_test_id("mission-row-daily_questions").get_by_text("Bônus creditado").wait_for()
+
+                    # Salvar preferências de metas/escudos e validar reload
+                    page.locator("#gm-weekly-shields").fill("3")
+                    page.locator("#gm-daily-questions").fill("25")
+                    page.locator("#gm-weekly-hours").fill("12")
+                    page.get_by_role("button", name="Salvar metas").click()
+                    page.get_by_text("Metas e escudos salvos neste dispositivo.").wait_for()
+                    page.reload(wait_until="networkidle")
+                    assert page.locator("#gm-weekly-shields").input_value() == "3"
+                    assert page.locator("#gm-daily-questions").input_value() == "25"
+                    assert page.locator("#gm-weekly-hours").input_value() == "12"
+
+                    # Responsividade 1280/480/360/320 px com controles contidos no viewport
+                    t19_ov = check_nic64_overflow(page, "nic68_t19")
+                    for vp_w in (1280, 480, 360, 320):
+                        page.set_viewport_size({"width": vp_w, "height": 800})
+                        page.wait_for_timeout(80)
+                        save_box = page.get_by_role("button", name="Salvar metas").bounding_box()
+                        assert save_box is not None and save_box["x"] >= 0 and save_box["x"] + save_box["width"] <= vp_w, (
+                            f"Botão Salvar metas recortado em {vp_w}px: {save_box}"
+                        )
+                    page.set_viewport_size({"width": 1280, "height": 800})
+
+                    results["scenarios"]["nic68_gamification_happy"] = {
+                        "status": "PASS",
+                        "dbInfo": nic68_db_info,
+                        "quickLogXp": 59,
+                        "afterReviewXp": 64,
+                        "afterMissionBonusXp": 104,
+                        "levelAfterBonus": 2,
+                        "noForbiddenQ18Terms": True,
+                        "t19ContrastLightH1": t19_light_h1["ratio"],
+                        "t19ContrastDarkH1": t19_dark_h1["ratio"],
+                        "overflowPx": t19_ov,
+                    }
+                    ctx_nic68.close()
+
+                    # 37. NIC-68 matriz de erros (§7: zero XP sem NaN, prefs inválidas com role="alert" único, storage corrompido, duplo clique em missão)
+                    ctx_nic68_err = browser.new_context(viewport={"width": 1280, "height": 800})
+                    page = ctx_nic68_err.new_page()
+                    attach_monitors(page, base_url, console_errors, page_errors, external_requests)
+                    enter_local_mode(page, base_url)
+                    seed_single_exam(page, "exam-nic68-err", "TRF-3 Analista")
+
+                    # 7.1 Zero XP / zero dias em T-18 e T-19
+                    page.goto(f"{base_url}/hoje/desempenho", wait_until="networkidle")
+                    page.get_by_role("heading", name="Desempenho").wait_for()
+                    zero_main = page.inner_text("main")
+                    assert "Nível 1" in zero_main and "0 XP" in zero_main and "0 dias" in zero_main, zero_main
+                    assert "NaN" not in zero_main and "Infinity" not in zero_main
+
+                    # 7.2 Preferências inválidas com role="alert" único preservando valores
+                    for sel, bad_val in (
+                        ("#gm-weekly-shields", "-1"),
+                        ("#gm-weekly-shields", "99"),
+                        ("#gm-daily-questions", "0"),
+                        ("#gm-weekly-hours", "0"),
+                    ):
+                        page.locator("#gm-weekly-shields").fill("2")
+                        page.locator("#gm-daily-questions").fill("20")
+                        page.locator("#gm-weekly-hours").fill("10")
+                        page.locator(sel).fill(bad_val)
+                        page.get_by_role("button", name="Salvar metas").click()
+                        assert page.locator('[role="alert"]').count() == 1
+                        assert page.locator(sel).input_value() == bad_val
+
+                    # 7.3 Storage corrompido em xp_events e gamification_prefs recuperado com segurança
+                    page.evaluate(
+                        """() => new Promise((resolve, reject) => {
+                          const nowIso = new Date().toISOString();
+                          const req = indexedDB.open('guara_local_db');
+                          req.onsuccess = () => {
+                            const db = req.result;
+                            const tx = db.transaction(['app_settings', 'xp_events', 'session_logs'], 'readwrite');
+                            tx.objectStore('app_settings').put({
+                              id: 'bad-gm-prefs-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, key: 'gamification_prefs', value: '{corrompido!',
+                            });
+                            tx.objectStore('xp_events').put({
+                              id: 'bad-xp-neg-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, source: 'quick_log', amount: -50,
+                              civilDate: nowIso.slice(0, 10), idempotencyKey: 'bad-neg-e2e',
+                            });
+                            tx.objectStore('xp_events').put({
+                              id: 'bad-xp-str-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, source: 'quick_log', amount: 'abc',
+                              civilDate: '2027-99-99', idempotencyKey: 'bad-str-e2e',
+                            });
+                            tx.objectStore('session_logs').put({
+                              id: 'sess-dbl-e2e', accountId: 'local', createdAt: nowIso, updatedAt: nowIso,
+                              deletedAt: null, revision: 1, startedAt: nowIso,
+                              idempotencyKey: 'quick-log:sess-dbl-e2e',
+                              totalQuestions: 20, correctQuestions: 15, subjectQuery: 'adm',
+                            });
+                            tx.oncomplete = () => { db.close(); resolve(true); };
+                            tx.onerror = () => { db.close(); reject(tx.error); };
+                          };
+                          req.onerror = () => reject(req.error);
+                        })"""
+                    )
+                    page.reload(wait_until="networkidle")
+                    page.get_by_test_id("gamification-corrupted-notice").wait_for()
+                    assert page.locator("#gm-weekly-shields").input_value() == "2"
+                    assert "NaN" not in page.inner_text("main")
+
+                    # 7.4 Duplo clique rápido em Resgatar bônus + reload -> creditado apenas 1 vez (40 XP)
+                    m_btn = page.get_by_test_id("mission-row-daily_questions").get_by_role("button", name="Resgatar bônus")
+                    m_btn.evaluate("(el) => { el.click(); el.click(); }")
+                    page.get_by_test_id("mission-row-daily_questions").get_by_text("Bônus creditado").wait_for()
+                    page.reload(wait_until="networkidle")
+                    page.get_by_text("40 XP").first.wait_for()
+                    page.goto(f"{base_url}/hoje", wait_until="networkidle")
+                    page.get_by_test_id("gamification-summary-strip").get_by_text("40 XP").wait_for()
+                    err_ov_nic68 = check_nic64_overflow(page, "nic68_error_matrix")
+                    assert_strict_world_copy(page, "nic68_error_matrix")
+
+                    results["scenarios"]["nic68_gamification_error_matrix"] = {
+                        "status": "PASS",
+                        "zeroXpCleanWithoutNaN": True,
+                        "invalidPrefsSingleAlertPreserved": True,
+                        "corruptedStorageRecoveredSafely": True,
+                        "doubleClickMissionBonusUnique": 40,
+                        "overflowPx": err_ov_nic68,
+                    }
+                    ctx_nic68_err.close()
             finally:
                 browser.close()
     finally:
