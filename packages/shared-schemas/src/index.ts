@@ -38,3 +38,4 @@ export * from './error-notebook.schema';
 export * from './flashcards.schema';
 export * from './focus-timer.schema';
 export * from './gamification.schema';
+export * from './dashboard.schema';
